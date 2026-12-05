@@ -1,0 +1,385 @@
+// Trade: Swap (also B.swapBox for the coin page) and Portfolio. Jupiter builds each swap through our
+// /api/swap/order; the user's wallet signs; /api/swap/execute relays it. Amounts are raw integers (lib/trade.js).
+(() => {
+  const { $, esc, icon, fmt, api, post, toRaw, alive, avatar, coinRow, skeleton, toast, fail, busy } = B;
+  const ADDR = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+  const SOL = "So11111111111111111111111111111111111111112";
+  const SLIPS = [["1%", 100], ["3%", 300], ["10%", 1000], ["Auto", null]];
+
+  // Relay a signed swap. An unknown outcome (5xx with a signature) is settled from that signature before the
+  // caller lets the user swap again (MONEY-REVIEW-2 N4). Throws with .signature, and .unknown if still unsettled.
+  async function execute(body, checking) {
+    try { return await post("/api/swap/execute", body); }
+    catch (e) {
+      if (!(e.status >= 500 && e.signature)) throw e;
+      checking();
+      try { return { signature: await B.watch(e.signature) }; }
+      catch (w) { throw w.unknown ? w : Object.assign(new Error("That swap didn't go through."), { signature: e.signature }); }
+    }
+  }
+
+  // Pure maths lives in /lib/trade.js (tested in Node). Loaded here so index.html needs no change.
+  let M = window.TradeMath;
+  const ready = M ? Promise.resolve() : new Promise((ok, no) => {
+    const s = document.createElement("script");
+    s.src = "/lib/trade.js"; s.onload = () => ok((M = window.TradeMath)); s.onerror = () => no(new Error("Couldn't load the trade tools. Reload the page."));
+    document.head.append(s);
+  });
+
+  // Layout only: colours, fonts and radii come from style.css.
+  document.head.insertAdjacentHTML("beforeend", `<style>
+    .tr-box .seg{margin-bottom:14px}
+    .tr-lh{display:flex;justify-content:space-between;gap:8px}
+    .tr-box .chips{margin-top:8px}
+    .tr-pick{width:100%;text-align:left}
+    .tr-coin{margin:-8px -8px 10px}
+    .tr-quote{margin:-4px 0 14px}
+    .tr-quote .notice{margin-top:8px}
+    .tr-total{font-size:28px;line-height:1.2}
+    .tr-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+    .tr-pad{width:16px;flex:none}
+    .tr-res .kv>span:last-child{text-align:right;min-width:0;overflow-wrap:anywhere}
+    .tr-res{margin-bottom:14px}
+  </style>`);
+
+  const notice = (text) => `<div class="notice">${icon("circle-alert")}<div>${esc(text)}</div></div>`;
+  const kv = (l, r, cls = "num") => `<div class="kv"><span>${l}</span><span class="${cls}">${r}</span></div>`;
+
+  // Keyless Jupiter /order allows 0.5 requests a second: run order calls one at a time, 2.1 s apart.
+  // fn returns a promise, or null to skip (a quote that went stale while waiting).
+  let gate = Promise.resolve(), lastOrder = 0;
+  function paced(fn) {
+    const run = gate.then(async () => { const w = lastOrder + 2100 - Date.now(); if (w > 0) await B.wait(w); const p = fn(); if (p) lastOrder = Date.now(); return p; });
+    gate = run.catch(() => {});
+    return run;
+  }
+  const order = (q) => api(`/api/swap/order?${new URLSearchParams(Object.entries(q).filter(([, v]) => v != null && v !== ""))}`);
+
+  // SOL (lamports) and every token account of both token programs, decimals from the account data.
+  async function balances(owner) {
+    const opt = { encoding: "jsonParsed", commitment: "confirmed" };
+    const [lamports, ...accts] = await Promise.all([
+      B.rpc("getBalance", [owner, { commitment: "confirmed" }]),
+      ...M.TOKEN_PROGRAMS.map((programId) => B.rpc("getTokenAccountsByOwner", [owner, { programId }, opt])),
+    ]);
+    if (!/^\d+$/.test(String(lamports?.value))) throw new Error("Couldn't read your balance.");
+    return { sol: String(lamports.value), tokens: M.holdings(...accts) };
+  }
+
+  // ---------- swap box ----------
+  async function swapBox(el, { mint = null, side = "buy", full = false } = {}) {
+    el.innerHTML = `<div class="card">${skeleton(3)}</div>`;
+    try { await ready; await B.config(); } catch (e) { el.innerHTML = notice(e.message); return; }
+    if (!el.isConnected) return;
+    const s = { side, mint, coin: null, bal: null, balErr: false, chipRaw: null, quote: null, qErr: null, seq: 0, t: 0, slip: B.store.get("slip", null) };
+    el.innerHTML = `<div class="card tr-box">
+      <div class="seg full"><button data-side="buy">Buy</button><button data-side="sell">Sell</button></div>
+      ${full ? `<div data-coin></div>` : ""}
+      <div data-body ${mint ? "" : "hidden"}>
+        <div class="field"><label class="tr-lh" for="trAmt"><span data-unit></span><span class="num" data-bal></span></label>
+          <input class="input num" id="trAmt" inputmode="decimal" autocomplete="off" placeholder="0.00">
+          <div class="chips" data-chips></div></div>
+        <div class="field"><label>Slippage</label><div class="chips">${SLIPS.map(([l, v]) => `<button class="chip" data-slip="${v ?? ""}">${l}</button>`).join("")}</div></div>
+        <div class="tr-quote" data-quote></div>
+        <div data-act></div>
+      </div></div>`;
+    const amt = $("#trAmt", el), live = () => el.isConnected;
+    const sym = () => s.coin?.symbol || fmt.short(s.mint);
+    const held = () => s.bal?.tokens.get(s.mint) || null;
+    const balanceRaw = () => (s.side === "buy" ? s.bal?.sol : held()?.raw) ?? null;
+    const amountRaw = () => {
+      if (s.chipRaw) return s.chipRaw;
+      const d = s.side === "buy" ? 9 : held()?.decimals;
+      return d == null ? null : toRaw(amt.value, d);
+    };
+    const over = (raw) => { const b = balanceRaw(); return !!(raw && b != null && M.tooMuch(raw, b)); };
+    const key = () => [s.side, s.mint, amountRaw(), s.slip, wallet.address].join("|");
+    const params = (raw) => ({
+      inputMint: s.side === "buy" ? SOL : s.mint, outputMint: s.side === "buy" ? s.mint : SOL, amount: raw,
+      taker: wallet.address && !B.cfg.blocked ? wallet.address : null, slippageBps: s.slip,
+    });
+
+    function paintSide() {
+      el.querySelectorAll("[data-side]").forEach((b) => b.classList.toggle("on", b.dataset.side === s.side));
+      el.querySelectorAll("[data-slip]").forEach((b) => b.classList.toggle("on", String(b.dataset.slip) === String(s.slip ?? "")));
+      $("[data-chips]", el).innerHTML = s.side === "buy"
+        ? ["0.1", "0.5", "1"].map((v) => `<button class="chip" data-sol="${v}">${v}</button>`).join("") + `<button class="chip" data-max>Max</button>`
+        : [25, 50, 100].map((p) => `<button class="chip" data-pct="${p}">${p}%</button>`).join("");
+      paintBal();
+    }
+    function paintBal() {
+      $("[data-unit]", el).textContent = s.side === "buy" ? "Amount in SOL" : `Amount in ${sym()}`;
+      const h = held();
+      $("[data-bal]", el).textContent = !wallet.address ? "" : s.balErr ? "Balance unavailable" : !s.bal ? "Balance …"
+        : s.side === "buy" ? `Balance ${fmt.sol(s.bal.sol)} SOL` : h ? `Balance ${M.units(h.raw, h.decimals)}` : "None held";
+    }
+    function paintQuote() {
+      const q = $("[data-quote]", el), raw = amountRaw();
+      if (!s.mint) return (q.innerHTML = "");
+      if (!raw) {
+        q.innerHTML = s.side === "sell" && !wallet.address ? `<p class="note">Connect a wallet to sell.</p>`
+          : s.side === "sell" && s.bal && !held() ? `<p class="note">This wallet doesn't hold ${esc(sym())}.</p>` : "";
+        return;
+      }
+      if (over(raw)) return (q.innerHTML = notice("That's more than your wallet holds."));
+      if (s.qErr) return (q.innerHTML = notice(s.qErr));
+      const o = s.quote;
+      if (!o) return (q.innerHTML = kv("You get", `<span class="dim">Getting a quote…</span>`));
+      const outDec = s.side === "buy" ? (held()?.decimals ?? s.coin?.decimals) : 9, outSym = s.side === "buy" ? sym() : "SOL";
+      q.innerHTML = kv("You get", `${M.units(o.outAmount, outDec)} ${esc(outSym)}`)
+        + kv("Minimum received", esc(M.minReceived(o.otherAmountThreshold, outDec, outSym)))
+        + kv("Price impact", `<span class="${o.impact > 5 ? "down" : ""}">${o.impact < 0.01 ? "<0.01" : o.impact.toFixed(2)}%</span>`)
+        + kv("Route", esc(o.route?.length ? o.route.join(", ") : o.router || "Jupiter"))
+        + (B.cfg.feeOn && o.ourFeeBps > 0 ? kv("Fee", `${o.ourFeeBps / 100}%`) : "")
+        + (o.problem ? notice(o.problem) : "");
+    }
+    function paintAct() {
+      const a = $("[data-act]", el);
+      if (B.cfg.blocked) return (a.innerHTML = B.blockedNotice());
+      if (!wallet.address) { a.innerHTML = `<button class="btn btn-wide">${icon("wallet")}Connect wallet</button>`; a.firstChild.onclick = B.connect; return; }
+      if (a.querySelector("[data-busy]")) return;
+      const raw = amountRaw();
+      a.innerHTML = `<button class="btn btn-wide ${s.side === "buy" ? "btn-buy" : "btn-sell"}" ${raw && !over(raw) ? "" : "disabled"}>${s.side === "buy" ? "Buy" : "Sell"} ${esc(sym())}</button>`;
+      a.firstChild.onclick = () => go(a.firstChild);
+    }
+    const paint = () => { if (live()) { paintBal(); paintQuote(); paintAct(); } };
+
+    function requote() {
+      clearTimeout(s.t); const my = ++s.seq; s.quote = null; s.qErr = null;
+      const raw = amountRaw();
+      paint();
+      if (!s.mint || !raw || over(raw)) return;
+      s.t = setTimeout(async () => {
+        const k = key();
+        try {
+          const o = await paced(() => (my === s.seq && live() ? order(params(raw)) : null));
+          if (!o || my !== s.seq) return;
+          s.quote = { ...o, key: k, at: Date.now() };
+        } catch (e) { if (my !== s.seq) return; s.qErr = e.message; }
+        paint();
+      }, 400);
+    }
+    async function loadBal() {
+      s.bal = null; s.balErr = false; paint();
+      const a = wallet.address; if (!a) return;
+      try { const b = await balances(a); if (a === wallet.address) s.bal = b; } catch { s.balErr = true; }
+      paint();
+    }
+
+    function go(btn) {
+      busy(btn, async (step) => {
+        const raw = amountRaw();
+        if (!raw) throw new Error(s.side === "sell" && !held() ? `This wallet doesn't hold ${sym()}.` : "Enter an amount.");
+        const bal = balanceRaw();
+        if (bal == null) throw new Error("Couldn't read your balance. Reload and try again.");
+        if (M.tooMuch(raw, bal)) throw new Error("That's more than your wallet holds.");
+        let o = s.quote;
+        // A quote older than 25 s, or for other inputs, is rebuilt: the transaction inside it expires.
+        if (!o || o.key !== key() || Date.now() - o.at > 25_000 || !o.transaction) {
+          const shown = o && o.key === key() ? o.otherAmountThreshold : null;
+          step("Getting a quote…"); o = await paced(() => order(params(raw)));
+          // Never sign a price worse than the one on screen. The finally below requotes, so the user sees the new one.
+          if (o.transaction && !M.keepsShownMin(shown, o.otherAmountThreshold)) {
+            throw new Error(shown ? "The price moved since your quote. Check the new one and press again." : "Check the quote, then press again.");
+          }
+        }
+        if (!o.transaction) throw new Error(o.problem || "The swap couldn't be built right now. Try again.");
+        step("Approve in your wallet…");
+        const [signed] = await wallet.signAll([o.transaction]);
+        step(s.side === "buy" ? "Buying…" : "Selling…");
+        const r = await execute({ signedTransaction: signed, requestId: o.requestId, wallet: wallet.address }, () => step("Checking your last swap…"));
+        toast(s.side === "buy" ? `Bought ${sym()}.` : `Sold ${sym()}.`, "ok", r.signature ? { href: B.solscan(r.signature), text: "View on Solscan" } : null);
+        amt.value = ""; s.chipRaw = null;
+      }).catch(fail).finally(() => { if (live()) { loadBal(); requote(); } });
+    }
+
+    // events
+    el.querySelectorAll("[data-side]").forEach((b) => (b.onclick = () => { if (s.side === b.dataset.side) return; s.side = b.dataset.side; amt.value = ""; s.chipRaw = null; paintSide(); requote(); }));
+    el.querySelectorAll("[data-slip]").forEach((b) => (b.onclick = () => { s.slip = b.dataset.slip ? Number(b.dataset.slip) : null; B.store.set("slip", s.slip); paintSide(); requote(); }));
+    amt.addEventListener("input", () => { s.chipRaw = null; el.querySelectorAll("[data-chips] .chip").forEach((c) => c.classList.remove("on")); requote(); });
+    $("[data-chips]", el).onclick = (e) => {
+      const c = e.target.closest(".chip"); if (!c) return;
+      let raw = null, dec = 9;
+      if (c.dataset.sol) { amt.value = c.dataset.sol; s.chipRaw = null; }
+      else if (!wallet.address) return toast("Connect a wallet first.", "info");
+      else if (!s.bal) return toast("Your balance is still loading.", "info");
+      else if (c.dataset.max != null) { raw = M.maxSol(s.bal.sol); if (!raw) return toast("Your wallet needs more than 0.01 SOL to buy. That much stays for network fees.", "err"); }
+      else { const h = held(); if (!h) return toast(`This wallet doesn't hold ${sym()}.`, "err"); raw = M.pctOf(h.raw, c.dataset.pct); dec = h.decimals; if (raw === "0") return toast("That's less than the smallest unit of this coin.", "err"); }
+      if (raw) { s.chipRaw = raw; amt.value = M.exact(raw, dec); }
+      el.querySelectorAll("[data-chips] .chip").forEach((x) => x.classList.toggle("on", x === c));
+      requote();
+    };
+    const onWallet = () => { if (!live()) return window.removeEventListener("wallet", onWallet); s.chipRaw = null; amt.value = ""; loadBal(); requote(); };
+    window.addEventListener("wallet", onWallet);
+
+    // coin: picker (full page, no mint), chosen coin row (full page), nothing extra on the coin page
+    const coinEl = $("[data-coin]", el);
+    if (full && !mint) {
+      coinEl.innerHTML = `<div class="field"><label for="trQ">Coin</label><input class="input" id="trQ" placeholder="Name, ticker or address" autocomplete="off"></div><div data-res><div class="empty">Coins that match your search appear here.</div></div>`;
+      const q = $("#trQ", el), res = $("[data-res]", el); let t;
+      q.addEventListener("input", () => {
+        clearTimeout(t); const v = q.value.trim();
+        if (v.length < 2) return (res.innerHTML = `<div class="empty">Coins that match your search appear here.</div>`);
+        res.innerHTML = skeleton(3);
+        t = setTimeout(async () => {
+          let list;
+          try { list = ADDR.test(v) ? [await api(`/api/coin/${v}`)].map((c) => ({ mint: v, ...c })) : await api(`/api/search?q=${encodeURIComponent(v)}`); }
+          catch (e) { list = e.status === 404 ? [] : null; }
+          if (!live() || q.value.trim() !== v) return;
+          res.innerHTML = list == null ? `<div class="empty">Search isn't answering. Try again in a moment.</div>`
+            : !list.length ? `<div class="empty">No coins match "${esc(v)}".</div>`
+            : `<div class="rows">${list.slice(0, 8).map((c) => `<button class="row tr-pick" data-pick="${esc(c.mint)}">${avatar(c)}<div class="row-main"><div class="row-name">${esc(c.name || c.symbol)}</div><div class="row-sub">${esc(c.symbol || "")}</div></div><div class="row-r"><span class="num">${fmt.usd(c.mcap)}</span></div></button>`).join("")}</div>`;
+          res.querySelectorAll("[data-pick]").forEach((b) => (b.onclick = () => (location.hash = `#/swap/${b.dataset.pick}${s.side === "sell" ? "/sell" : ""}`)));
+        }, 250);
+      });
+      paintSide(); paintAct();
+      return;
+    }
+    if (coinEl) coinEl.innerHTML = `<div class="tr-coin">${skeleton(1)}</div>`;
+    paintSide(); paint(); loadBal();
+    try { s.coin = await api(`/api/coin/${mint}`); } catch { s.coin = null; }
+    if (!live()) return;
+    if (coinEl) {
+      const change = `<a class="btn btn-ghost btn-sm row-act" href="#/swap">Change</a>`;
+      coinEl.innerHTML = `<div class="tr-coin rows">${s.coin ? coinRow({ mint, ...s.coin }, { action: change }) : `<div class="row">${avatar(null)}<div class="row-main"><div class="row-name mono">${esc(fmt.short(mint))}</div><div class="row-sub">No details for this coin</div></div>${change}</div>`}</div>`;
+    }
+    paint();
+  }
+
+  B.tool({
+    id: "swap", group: "Trade", title: "Swap", desc: "Buy or sell any Solana token", icon: "repeat", order: 10,
+    render(root, arg) {
+      const [m, side] = String(arg || "").split("/");
+      root.innerHTML = `<h1 class="page-h">Swap</h1><p class="page-sub">Buy or sell any Solana token. Jupiter finds the route and your wallet signs.</p><div class="tool-narrow" data-wrap></div>`;
+      swapBox($("[data-wrap]", root), { mint: ADDR.test(m || "") ? m : null, side: side === "sell" ? "sell" : "buy", full: true });
+    },
+  });
+  // Compact box for the coin page (#/coin/<mint>).
+  B.swapBox = (el, { mint, side } = {}) => swapBox(el, { mint, side, full: false });
+
+  // ---------- portfolio ----------
+  const MAX_SELL = 10; // orders are quoted 2.1 s apart and expire in about a minute, so batches stay small
+
+  B.tool({
+    id: "portfolio", group: "Trade", title: "Portfolio", desc: "Your coins, values and one-click sells", icon: "wallet", order: 30,
+    async render(root) {
+      root.innerHTML = `<h1 class="page-h">Portfolio</h1><p class="page-sub">Every coin in your wallet and what it's worth. Sell one, or several in one approval.</p><div class="portfolio-wrap"><div data-res></div><div data-box></div></div>`;
+      const box = $("[data-box]", root), resEl = $("[data-res]", root);
+      const onWallet = () => { window.removeEventListener("wallet", onWallet); if (alive(root)) B.render(); };
+      window.addEventListener("wallet", onWallet);
+      const owner = B.needWallet(box, "see your coins");
+      if (!owner) return;
+      box.innerHTML = `<div class="card">${skeleton(6)}</div>`;
+      try { await ready; await B.config(); } catch (e) { box.innerHTML = notice(e.message); return; }
+      let rows = [];
+      const selected = new Set();
+
+      async function load() {
+        box.innerHTML = `<div class="card">${skeleton(6)}</div>`;
+        let sol, prices, metas;
+        try {
+          const b = await balances(owner);
+          sol = b.sol;
+          rows = [...b.tokens].filter(([, h]) => h.raw !== "0").map(([mint, h]) => ({ mint, ...h }));
+          const groups = M.chunks([SOL, ...rows.map((r) => r.mint).filter((m) => m !== SOL)], 50);
+          [metas, prices] = await Promise.all([
+            Promise.all(groups.map((g) => api(`/api/tokens?ids=${g.join(",")}`).catch(() => []))).then((a) => new Map(a.flat().map((c) => [c.mint, c]))),
+            Promise.all(groups.map((g) => api(`/api/prices?ids=${g.join(",")}`).catch(() => ({})))).then((a) => Object.assign({}, ...a)),
+          ]);
+        } catch (e) {
+          if (!alive(root)) return;
+          box.innerHTML = `<div class="card"><div class="empty">${esc(e.message)} <button class="btn btn-ghost btn-sm" data-retry>Try again</button></div></div>`;
+          $("[data-retry]", box).onclick = load;
+          return;
+        }
+        if (!alive(root)) return;
+        // USD values are display only (floats are fine here; nothing below reaches a transaction).
+        const usdOf = (raw, dec, mint) => { const p = prices[mint]?.usd; return p == null ? null : (Number(raw) / 10 ** dec) * p; };
+        for (const r of rows) { r.meta = metas.get(r.mint); r.usd = usdOf(r.raw, r.decimals, r.mint); r.name = r.meta?.name || r.meta?.symbol || fmt.short(r.mint); r.sellable = !r.frozen && r.mint !== SOL; }
+        rows.sort((a, b) => (b.usd ?? -1) - (a.usd ?? -1) || a.name.localeCompare(b.name));
+        const solUsd = usdOf(sol, 9, SOL);
+        const total = rows.reduce((a, r) => a + (r.usd ?? 0), solUsd ?? 0);
+        const unpriced = rows.filter((r) => r.usd == null).length;
+        const blocked = B.cfg.blocked;
+        for (const m of [...selected]) if (!rows.some((r) => r.mint === m && r.sellable)) selected.delete(m);
+
+        const row = (r) => `<div class="row" data-mint="${esc(r.mint)}">
+          ${r.sellable && !blocked ? `<span class="check"><input type="checkbox" data-sel="${esc(r.mint)}" aria-label="Select ${esc(r.name)}" ${selected.has(r.mint) ? "checked" : ""}></span>` : `<span class="tr-pad"></span>`}
+          ${avatar(r.meta)}<div class="row-main"><div class="row-name">${esc(r.name)}</div><div class="row-sub num">${M.units(r.raw, r.decimals)} ${esc(r.meta?.symbol || "")}</div></div>
+          <div class="row-r"><span class="num">${r.usd == null ? "–" : fmt.usd(r.usd)}</span></div>
+          ${r.frozen ? `<span class="row-act dim">Frozen</span>` : r.sellable && !blocked ? `<a class="btn btn-ghost btn-sm row-act" href="#/swap/${esc(r.mint)}/sell">Sell</a>` : ""}</div>`;
+        box.innerHTML = `
+          <div class="card"><div class="card-h"><h2>Total value</h2><button class="btn btn-ghost btn-sm" data-reload>${icon("refresh-cw")}Refresh</button></div>
+            <div class="tr-total num">${total > 0 ? fmt.usd(total) : "$0"}</div>
+            ${unpriced ? `<p class="note">${unpriced} ${unpriced === 1 ? "coin has" : "coins have"} no price yet and ${unpriced === 1 ? "isn't" : "aren't"} counted.</p>` : ""}</div>
+          <div class="card">
+            <div class="tr-bar"><span class="muted">${rows.length} ${rows.length === 1 ? "coin" : "coins"}</span>${blocked ? "" : `<button class="btn btn-sm" data-sellsel disabled>Sell selected</button>`}</div>
+            ${blocked ? B.blockedNotice() : ""}
+            <div class="rows">
+              <div class="row"><span class="tr-pad"></span>${avatar(metas.get(SOL))}<div class="row-main"><div class="row-name">SOL</div><div class="row-sub num">${fmt.sol(sol)} SOL</div></div><div class="row-r"><span class="num">${solUsd == null ? "–" : fmt.usd(solUsd)}</span></div></div>
+              ${rows.map(row).join("")}
+            </div>
+            ${rows.length ? "" : `<div class="empty">No coins in this wallet yet. Coins you buy show up here with their value.</div>`}
+          </div>`;
+        $("[data-reload]", box).onclick = load;
+        const sellBtn = $("[data-sellsel]", box);
+        const paintSel = () => { if (!sellBtn) return; sellBtn.disabled = !selected.size; sellBtn.textContent = selected.size ? `Sell selected (${selected.size})` : "Sell selected"; };
+        box.querySelectorAll("[data-sel]").forEach((c) => (c.onchange = () => { c.checked ? selected.add(c.dataset.sel) : selected.delete(c.dataset.sel); paintSel(); }));
+        if (sellBtn) sellBtn.onclick = () => sellSelected(sellBtn);
+        paintSel();
+      }
+
+      function sellSelected(btn) {
+        const picked = rows.filter((r) => selected.has(r.mint) && r.sellable);
+        if (!picked.length) return;
+        if (picked.length > MAX_SELL) return toast(`Select up to ${MAX_SELL} coins at a time.`, "err");
+        busy(btn, async (step) => {
+          const ok = [], failed = [];
+          for (const [i, r] of picked.entries()) {
+            step(`Quoting ${i + 1} of ${picked.length}`);
+            try {
+              const o = await paced(() => order({ inputMint: r.mint, outputMint: SOL, amount: r.raw, taker: owner }));
+              if (!o.transaction) throw new Error(o.problem || "Couldn't build this sale.");
+              ok.push({ r, o });
+            } catch (e) { failed.push({ r, error: e.message }); }
+            if (!alive(root)) return;
+          }
+          if (!ok.length) return showResults([], failed);
+          const expected = M.sum(ok.map((x) => x.o.outAmount));
+          const floor = ok.every((x) => /^\d+$/.test(x.o.otherAmountThreshold)) ? `${fmt.sol(M.sum(ok.map((x) => x.o.otherAmountThreshold)))} SOL` : "–";
+          const n = ok.length, plural = n === 1 ? "" : "s";
+          const body = ok.map((x) => kv(esc(x.r.name), `${fmt.sol(x.o.outAmount)} SOL`)).join("")
+            + `<div class="sep"></div>${kv("You get about", `${fmt.sol(expected)} SOL`)}${kv("At least", floor)}`
+            + (B.cfg.feeOn && ok[0].o.ourFeeBps > 0 ? kv("Fee", `${ok[0].o.ourFeeBps / 100}%`) : "")
+            + (failed.length ? `<p class="note">Left out, can't be sold right now: ${failed.map((f) => esc(f.r.name)).join(", ")}.</p>` : "")
+            + `<p class="note">Each coin is sold in full. Your wallet asks once for ${n} transaction${plural}.</p>`;
+          if (!(await B.confirm({ title: `Sell ${n} coin${plural}?`, body, ok: `Sell ${n}` }))) return;
+          step("Approve in your wallet…");
+          const signed = await wallet.signAll(ok.map((x) => x.o.transaction));
+          const done = [];
+          for (const [i, x] of ok.entries()) {
+            step(`Selling ${i + 1} of ${n}`);
+            try { const r = await execute({ signedTransaction: signed[i], requestId: x.o.requestId, wallet: owner }, () => step(`Checking sale ${i + 1} of ${n}…`)); done.push({ r: x.r, sig: r.signature }); }
+            catch (e) { done.push({ r: x.r, error: e.message, sig: e.signature || null, unknown: !!e.unknown }); }
+          }
+          const sold = done.filter((d) => d.sig && !d.error).length;
+          toast(`Sold ${sold} of ${n}.`, sold === n ? "ok" : "info");
+          for (const d of done) if (d.sig && !d.error) selected.delete(d.r.mint);
+          showResults(done, failed);
+        }).catch(fail).finally(() => { if (alive(root)) load(); });
+      }
+
+      function showResults(done, failed) {
+        if (!alive(root)) return;
+        const view = (d) => (d.sig ? ` <a href="${esc(B.solscan(d.sig))}" target="_blank" rel="noopener">View</a>` : "");
+        const line = (d) => kv(esc(d.r.name), d.sig && !d.error ? `<span class="up">Sold</span>${view(d)}`
+          : d.unknown ? `<span class="down">Not confirmed.</span> <span class="muted">Check your wallet before selling this one again.</span>${view(d)}`
+          : `<span class="down">Failed</span> <span class="muted">${esc(d.error)}</span>${view(d)}`, "");
+        resEl.innerHTML = `<div class="card tr-res"><div class="card-h"><h2>Last sale</h2><button class="btn btn-ghost btn-sm" data-close>${icon("x")}Close</button></div>${[...done, ...failed].map(line).join("")}</div>`;
+        $("[data-close]", resEl).onclick = () => (resEl.innerHTML = "");
+      }
+
+      load();
+    },
+  });
+})();

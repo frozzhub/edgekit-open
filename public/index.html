@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script>try{if(localStorage.getItem("theme")==="\"light\"")document.documentElement.dataset.theme="light"}catch{}</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>edgekit · every Solana tool</title>
+<meta name="description" content="Every Solana tool in one place: trade any token, launch, clean up your wallet, and buy a basket of coins in one approval. Non-custodial.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="side" id="side" aria-label="Tools">
+    <div class="side-top">
+      <a class="word" href="#/" aria-label="edgekit home">edgekit</a>
+      <button class="icon-btn side-close" id="sideClose" aria-label="Close menu"></button>
+    </div>
+    <button class="search-btn" id="openPalette"><span class="i" data-i="search"></span><span>Search</span><kbd>Ctrl K</kbd></button>
+    <nav class="nav" id="nav"></nav>
+    <div class="side-foot"><button id="themeBtn"><span class="i" data-i="sun"></span><span>Light mode</span></button><div class="side-note">Non-custodial. You sign every transaction.</div></div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+  <main class="main">
+    <header class="top">
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open menu"></button>
+      <a class="word word-top" href="#/" aria-label="edgekit home">edgekit</a>
+      <div class="top-title" id="topTitle"></div>
+      <div class="top-right">
+        <button class="icon-btn search-top" id="searchTop" aria-label="Search"></button>
+        <button class="btn btn-ghost btn-sm wallet-btn" id="walletBtn">Connect</button>
+      </div>
+    </header>
+    <div class="view" id="view" tabindex="-1"></div>
+  </main>
+</div>
+
+<div class="palette" id="palette" hidden>
+  <div class="palette-box" role="dialog" aria-modal="true" aria-label="Search">
+    <div class="palette-in"><span class="i" data-i="search"></span><input id="paletteInput" placeholder="Search tools or coins (name, ticker, address)" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
+    <div class="palette-list" id="paletteList"></div>
+  </div>
+</div>
+<div class="dialog" id="dialog" hidden></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="/icons.js"></script>
+<script src="/wallet.js"></script>
+<script src="/app.js"></script>
+<script src="/lib/trade.js"></script>
+<script src="/lib/basket.js"></script>
+<script src="/lib/launch.js"></script>
+<script src="/lib/utilities.js"></script>
+<script src="/tools/discover.js"></script>
+<script src="/tools/trade.js"></script>
+<script src="/tools/basket.js"></script>
+<script src="/tools/launch.js"></script>
+<script src="/tools/launchlab.js"></script>
+<script src="/tools/dbc.js"></script>
+<script src="/tools/meteora.js"></script>
+
+<script src="/tools/utilities.js"></script>
+<script src="/tools/domain.js"></script>
+<script src="/tools/otc.js"></script>
+<script src="/tools/site.js"></script>
+<script src="/lib/calc.js"></script>
+<script src="/tools/pay.js"></script>
+<script src="/lib/images.js"></script>
+<script src="/tools/create.js"></script>
+<script src="/tools/write.js"></script>
+<script src="/tools/images.js"></script>
+<script src="/tools/calc.js"></script>
+<script src="/tools/markets.js"></script>
+<script src="/tools/data.js"></script>
+<script src="/tools/dev.js"></script>
+<script src="/tools/wallet.js"></script>
+<script src="/tools/flow.js"></script>
+<script src="/tools/wrapped.js"></script>
+<script src="/tools/walletscan.js"></script>
+<script>B.start();</script>
+</body>
+</html>

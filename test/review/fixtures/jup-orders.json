@@ -1,0 +1,65 @@
+{
+ "solToPumpCurve": {
+  "note": "Real Jupiter /swap/v2/order answer captured 2026-12-03 (read-only, nothing signed or sent). Taker is a public exchange hot wallet used as a pubkey only.",
+  "taker": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+  "raw": {
+   "inputMint": "So11111111111111111111111111111111111111112",
+   "outputMint": "CeNmcqXsRk8aJBoApi1PA4fitm9WtxemHpaGz1wKpump",
+   "inAmount": "10000000",
+   "outAmount": "35912917165",
+   "otherAmountThreshold": "34835529650",
+   "slippageBps": 300,
+   "priceImpact": 0.36950758129490163,
+   "feeBps": 10,
+   "router": "metis",
+   "routePlan": [
+    {
+     "swapInfo": {
+      "label": "Pump.fun"
+     }
+    }
+   ],
+   "transaction": "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAQAGDX6MCIdgv94d3c8ywX8gm4JC7lKq8TH6zYjQ6ixtCwbyMQoNlrAjGH5i12YHlyiIjKGCUpa+fDu0DJz0cWRNZkNtD9983z0ozNLWagqvfEP55ouMUsP3dS7v/p8IKGhFb4KMUjf6WmXWgl/HALrHfsCP1VT1ZbEuUb1yOeWU5zefjEUU6cJA4zTNL4Dbr/7DiPL8A+4YXTpH4q1jIWrKbIes8NU2+nXJgMRZV6UXRZATapwogsXYQ3b3RIeCaSsgQt2jbzltC5UiPLPOyJJizQCrBsroYWhU4gB37ZzsWZdiAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACMlyWPTiSJ8bs9ECkUjg2DC1oTmdr/EIQEjnvY2+n4Wa0DqSUSMr/R+GTvHK8O+kGADkkqNnhTGpkJOTQDYfkvAwZGb+UhFzL/7K26csOb57yM5bvF9xJrLEObOkAAAAAEedVb8jHAbu50xW7OaBUH/bGy3qP0jlECsc2iVrwTjwbd9uHXZaGT2cvhRs7reawctIXtX1s3kTqM9YV+/wCprHlT378NzrwXrYn84RJjfXfwKbM86TqoyiNhUpk0Yi0HCgAFArPXAQAKAAkDECcAAAAAAAAHAgACDAIAAACAlpgAAAAAAAwBAgERCAYAAQAJBwwBAQsgAAIBFQkMDAsTCw0QDwkVDAwFBgMAAQIEEQ4HEhAACxQpu2T6zDHErxSAlpgAAAAAAK2gk1wIAAAALAEKAAAAAQAAAL8BARAnAAEMAwIAAAEJASm/lQcqT78E33F1k+c4vMwhJygVwkcagNn59VWw1IQlAiV3B1NSVVcAAhc=",
+   "requestId": "01a23a58-b3a4-7445-b7e8-47eef099bd02"
+  }
+ },
+ "solToUsdcShared": {
+  "note": "Real Jupiter /swap/v2/order answer captured 2026-12-03 (read-only, nothing signed or sent). Taker is a public exchange hot wallet used as a pubkey only.",
+  "taker": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+  "raw": {
+   "inputMint": "So11111111111111111111111111111111111111112",
+   "outputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+   "inAmount": "1000000000",
+   "outAmount": "69878271",
+   "otherAmountThreshold": "69319244",
+   "slippageBps": 80,
+   "priceImpact": 0.018337446471925308,
+   "feeBps": 2,
+   "router": "metis",
+   "routePlan": [
+    {
+     "swapInfo": {
+      "label": "Raydium CLMM"
+     }
+    },
+    {
+     "swapInfo": {
+      "label": "Byreal"
+     }
+    },
+    {
+     "swapInfo": {
+      "label": "Flint"
+     }
+    },
+    {
+     "swapInfo": {
+      "label": "Kipseli"
+     }
+    }
+   ],
+   "transaction": "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAQAHD36MCIdgv94d3c8ywX8gm4JC7lKq8TH6zYjQ6ixtCwbyIJdhakc3G/m78u7LdZHsPcn4xoXuRL2RoqPUulqwElUyqjqHpf5RPzVy6qvOC5yOJjxCA9zww81bUcFLllS1X186EmQSzjdOXfld//50YO1L5cadRFa3IGp1MdA25H2WbQ/ffN89KMzS1moKr3xD+eaLjFLD93Uu7/6fCChoRW/T6oz1rKyozQUgdRIXXEPO9Upd2Z7eIKFrVSU3OPOX3Oz9/evlAfd5VmhFFsJg5BZ4OjPugRmtDpx12AxYHFLNDlXrrs12JN7m2c6tbNszTvrtMxCzO67BTac0oeLZysMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEfWelXunnAMj9slAGupadpUdskCKaiWcdhJmqnd1zWgkZeTteFiN4gKoLVUF7glTbg/VaiRI8S7tcA203PypcDBkZv5SEXMv/srbpyw5vnvIzlu8X3EmssQ5s6QAAAAN7Q9Ay9C7GaZoeIC6tjzXdN7daoQfkWBCPyF0C0JYMUBHnVW/IxwG7udMVuzmgVB/2xst6j9I5RArHNola8E48G3fbh12Whk9nL4UbO63msHLSF7V9bN5E6jPWFfv8AqWYZi+PZNf5bbsuEHT0HNfCMW/CghqP/u4YK+Iv0fiiZBgsABQLuagQACwAJA4CVBAAAAAAACAIABAwCAAAAAMqaOwAAAAAOAQQBEQ1NIwAEEhMFKCUODiQNEi8jLhwSExsaGQ4HHQYCDSwjKxcSARQYFQ4pMCgtKhYDDTEjMiEfAR4TIA4OMQ0iIw8RECglEhMOCAAJDCYyCic60ZhTk3z+2OkNAMqaOwAAAAD/QSoEAAAAAFAAAgAAAAQAAAAa4AcABJxsBwACpwEAECcCBM4BxBcABA4DBAAAAQkFE/Z4dKAt8Nhz1EWxneAcVZcjSDUigLvQOesCYHzCV/YD1deZAdYpv5UHKk+/BN9xdZPnOLzMIScoFcJHGoDZ+fVVsNSEJQIlNgcQACitARcVQ+Ospu0ZmHp3A4Sw3ZIlJWQ1Us14WO9K4irVKqi1qlMFTy4sUFcEVi9TUc8rFKNQA6+0Qab0nAoYoa2fxeGDaoO82W7pleCygUXQBY6QmJEZA5UYzd5fWebUkSLeeTlFPh0XKO7YUxWFW8YkLUb1oChQ6e0/BJmWYYwClG8=",
+   "requestId": "01a23a59-3ed5-761d-b08d-8f245418741a"
+  }
+ }
+}
