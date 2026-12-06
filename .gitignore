@@ -31,3 +31,6 @@ test-results/
 research/tmp/
 .claude/settings.local.json
 spikes/payout/.devnet/
+
+# placeholders only, no values
+!.dev.vars.example

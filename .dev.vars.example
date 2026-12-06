@@ -1,0 +1,9 @@
+# Copy to .dev.vars for local dev, or set each with `npx wrangler secret put NAME` when deploying.
+# Required for anything that reads the chain: a Helius key or a full RPC URL.
+SOLANA_RPC_URL=
+# Optional: Jupiter API key (higher limits). Without it the free tier is used.
+JUP_API_KEY=
+# Proof cards: any long random string. Proof cards answer 503 without it.
+PROOF_SALT=
+# Optional: Payday API key, for the OTC tool. OTC answers 503 without it.
+PAYDAY_API_KEY=
