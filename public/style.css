@@ -258,3 +258,7 @@ textarea.input{height:auto;min-height:90px;padding:10px 12px;resize:vertical}
 /* phones: 32px+ tap targets for the small controls */
 @media (max-width:760px){.seg button,.chip{height:32px}.chip{min-width:32px}.addr{min-height:32px;padding:0 2px}.kv>.addr,.kv .addr{margin:-6px 0}}
 .dialog{overflow:auto}
+/* "Built on Solana": Solana's official logomark, unaltered (solana.com/branding), kept apart from our wordmark */
+.built-on{display:flex;align-items:center;gap:7px;margin:-8px 0 0;padding:0 8px;font-size:12px;color:var(--faint);width:max-content}
+.built-on img{display:block;width:14px;height:auto}
+.built-on:hover{color:var(--soft)}
