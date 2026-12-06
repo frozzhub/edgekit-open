@@ -18,27 +18,11 @@
     document.head.append(s);
   }));
 
-  // Layout only (the shared ln-* classes come from tools/launch.js); colours come from the shared variables.
-  if (!document.getElementById("ll-css")) {
-    const st = document.createElement("style");
-    st.id = "ll-css";
-    st.textContent = `
-.ll-adv{margin-top:4px}
-.ll-adv>summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--soft);padding:6px 0}
-.ll-adv>summary::-webkit-details-marker{display:none}
-.ll-adv>summary .i{transition:transform .15s}
-.ll-adv[open]>summary .i{transform:rotate(180deg)}
-.ll-adv-body{padding-top:10px}
-.ll-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
-.ll-unit{position:relative;min-width:0}
-.ll-unit .input{padding-right:var(--pr,48px)}
-.ll-unit span{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:13px;pointer-events:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ll-seg{display:flex;flex-wrap:wrap}
-.ll-seg button{flex:1}
-.ll-h{font-size:12.5px;color:var(--faint);margin:14px 0 8px}
-@media (max-width:520px){.ll-two{grid-template-columns:1fr}}`;
-    document.head.append(st);
-  }
+  // No styles of its own: the form, review, done and claim pieces use the shared ln-* classes from tools/launch.js.
+  const costBlock = (label, lamports) => `<div class="ln-cost"><span class="label">${label}</span><div class="big">${lamports ? `${fmt.sol(lamports, 6)} SOL` : "–"}</div></div>`;
+  const perm = (what) => `<div class="notice warn">${icon("circle-alert")}<div><b>Launching is permanent.</b> ${what}</div></div>`;
+  const fine = (text) => `<details class="ln-fine"><summary>About these fees${icon("chevron-down")}</summary><p>${text}</p></details>`;
+  const why = (t) => esc(String(t ?? "").replace(/\.$/, "")); // an error message inside brackets loses its own full stop
 
   async function upload(file) {
     const fd = new FormData(); fd.append("file", file);
@@ -55,7 +39,7 @@
   const pctOf = (part, whole) => { try { return (Number((BigInt(part) * 10000n) / BigInt(whole)) / 100).toFixed(2).replace(/\.?0+$/, "") + "%"; } catch { return ""; } };
   const rate = (r) => `${(Number(r) / 10_000).toFixed(4).replace(/\.?0+$/, "")}%`; // fee rates are per 1,000,000
   const days = (sec) => { const d = Number(sec) / 86400; return `${+d.toFixed(2)} day${d === 1 ? "" : "s"}`; };
-  const coinTag = (c) => `<span class="ln-kv-coin">${B.avatar(c)}<span>${esc(c.symbol)}</span></span>`;
+  const coinTag = (c) => `<span class="ln-kv-coin">${c.icon ? B.avatar(c) : ""}<span>${esc(c.symbol)}</span></span>`;
   async function balanceOf(wallet, q) {
     try {
       if (q.mint === SOL_MINT) return String((await B.rpc("getBalance", [wallet, { commitment: "confirmed" }])).value);
@@ -74,77 +58,77 @@
         <p class="page-sub">Launch a coin on Raydium's LaunchLab bonding curve from your own wallet. You sign everything.</p>
         <div class="tool-narrow">
           <div id="llNo" hidden></div>
-          <form class="card" id="llForm" novalidate>
+          <form class="card ln-form" id="llForm" novalidate>
             <div class="ln-top">
-              <label class="ln-drop" id="llDrop"><input type="file" id="llFile" accept="${TYPES.join(",")}" aria-label="Coin image"><div id="llDropTxt">${icon("image-plus")}Drop an image or choose one</div></label>
+              <label class="ln-drop" id="llDrop"><input type="file" id="llFile" accept="${TYPES.join(",")}" aria-label="Coin image"><div id="llDropTxt">${icon("image-plus")}Add image</div></label>
               <div>
                 <div class="ln-names">
                   <div class="field"><label for="llName">Name</label><input class="input" id="llName" maxlength="32" autocomplete="off" placeholder="Coin name"></div>
                   <div class="field"><label for="llSym">Ticker</label><input class="input mono" id="llSym" maxlength="10" autocomplete="off" placeholder="TICKER"></div>
                 </div>
-                <p class="note" style="margin:0">PNG, JPG, WebP or GIF, up to 2 MB. Square works best.</p>
+                <div class="note">PNG, JPG, WebP or GIF, up to 2 MB. Square works best.</div>
               </div>
             </div>
-            <div class="field"><label for="llDesc">Description <span class="ln-count dim num" id="llCount">0/500</span></label><textarea class="input" id="llDesc" maxlength="500" placeholder="What's the coin about? (optional)"></textarea></div>
+            <div class="field"><label for="llDesc">Description (optional) <span class="ln-count dim num" id="llCount"></span></label><textarea class="input" id="llDesc" maxlength="500" placeholder="What's the coin about?"></textarea></div>
             <button type="button" class="btn btn-ghost btn-sm" id="llLinksBtn">${icon("link")}Add links</button>
-            <div id="llLinks" hidden class="ln-sec">
+            <div id="llLinks" hidden class="ln-links">
               <div class="field"><label for="llX">X</label><input class="input" id="llX" inputmode="url" placeholder="https://x.com/…" autocomplete="off"></div>
               <div class="field"><label for="llTg">Telegram</label><input class="input" id="llTg" inputmode="url" placeholder="https://t.me/…" autocomplete="off"></div>
               <div class="field"><label for="llWeb">Website</label><input class="input" id="llWeb" inputmode="url" placeholder="https://…" autocomplete="off"></div>
             </div>
             <div class="sep"></div>
             <div class="field">
-              <label>Launch through</label>
-              <div class="seg full ll-seg" id="llPlat" role="radiogroup" aria-label="Platform"><button type="button" disabled>Loading…</button></div>
+              <label id="llPlatL">Launch through</label>
+              <div class="seg full ln-wrap" id="llPlat" role="radiogroup" aria-labelledby="llPlatL"><button type="button" disabled>Loading…</button></div>
               <div class="note" id="llPlatNote"></div>
             </div>
             <div class="field">
               <label for="llPairQ">Pair with</label>
-              <div class="ln-pair-top"><div class="chips ln-pairs" id="llPairs" role="listbox" aria-label="Pair token">${'<div class="skel ln-skel"></div>'.repeat(2)}</div>
-                <input class="input" id="llPairQ" placeholder="Or paste a token address" autocomplete="off" spellcheck="false" aria-label="Pair token address"></div>
+              <div class="chips" id="llPairs" role="listbox" aria-label="Pair token">${'<div class="skel ln-skel"></div>'.repeat(2)}</div>
+              <input class="input mono" id="llPairQ" placeholder="Or paste a token address" autocomplete="off" spellcheck="false" aria-label="Pair token address">
               <div class="note" id="llPairNote"></div>
             </div>
             <div class="field">
               <label for="llBuy">Dev buy (optional) <span class="ln-count dim num" id="llBal"></span></label>
-              <div class="ll-unit"><input class="input num" id="llBuy" inputmode="decimal" placeholder="0" autocomplete="off"><span id="llUnit">SOL</span></div>
-              <div class="chips" id="llChips" style="margin-top:8px"></div>
+              <div class="ln-unit"><input class="input num" id="llBuy" inputmode="decimal" placeholder="0" autocomplete="off"><span id="llUnit">SOL</span></div>
+              <div class="chips ln-chips" id="llChips"></div>
               <div class="note" id="llQuote">Buy your own coin in the same transaction as the launch, before anyone else can.</div>
             </div>
-            <details class="ll-adv" id="llAdv"><summary>${icon("sliders-horizontal")}Advanced: curve, lock, token, slippage ${icon("chevron-down")}</summary>
-              <div class="ll-adv-body">
-                <div class="ll-h">Curve</div>
-                <div class="ll-two">
-                  <div class="field"><label for="llSupply">Total supply</label><div class="ll-unit"><input class="input num" id="llSupply" inputmode="numeric" value="1,000,000,000" autocomplete="off"><span>tokens</span></div></div>
-                  <div class="field"><label for="llSell">Sold on the curve</label><div class="ll-unit"><input class="input num" id="llSell" inputmode="decimal" value="79.31" autocomplete="off"><span>%</span></div></div>
+            <details id="llAdv"><summary class="ln-fold">${icon("sliders-horizontal")}<span>Advanced</span><span class="ln-fold-sub">Curve, lock, token, slippage</span>${icon("chevron-down")}</summary>
+              <div class="ln-adv-body">
+                <h3 class="ln-h">Curve</h3>
+                <div class="ln-two">
+                  <div class="field"><label for="llSupply">Total supply</label><div class="ln-unit"><input class="input num" id="llSupply" inputmode="numeric" value="1,000,000,000" autocomplete="off"><span>tokens</span></div></div>
+                  <div class="field"><label for="llSell">Sold on the curve</label><div class="ln-unit"><input class="input num" id="llSell" inputmode="decimal" value="79.31" autocomplete="off"><span>%</span></div></div>
                 </div>
-                <div class="field"><label for="llRaise">Raise target <span class="ln-count dim" id="llRaiseMin"></span></label><div class="ll-unit"><input class="input num" id="llRaise" inputmode="decimal" autocomplete="off"><span id="llRaiseUnit">SOL</span></div>
+                <div class="field"><label for="llRaise">Raise target <span class="ln-count dim" id="llRaiseMin"></span></label><div class="ln-unit"><input class="input num" id="llRaise" inputmode="decimal" autocomplete="off"><span id="llRaiseUnit">SOL</span></div>
                   <div class="note">When buyers have paid this much in, the curve is full and the coin moves to a Raydium CPMM pool with the rest of the supply.</div></div>
-                <div class="field"><div id="llFeeBox"><label>Creator fees from the CPMM pool, paid in</label>
-                  <div class="seg full" id="llFeeOn"><button type="button" data-v="0" class="on">Pair token only</button><button type="button" data-v="1">Both tokens</button></div></div>
+                <div class="field"><div id="llFeeBox" class="ln-col"><span class="label" id="llFeeL">Creator fees from the CPMM pool, paid in</span>
+                  <div class="seg full" id="llFeeOn" role="group" aria-labelledby="llFeeL"><button type="button" data-v="0" class="on">Pair token only</button><button type="button" data-v="1">Both tokens</button></div></div>
                   <div class="note" id="llCpmmNote"></div></div>
-                <div class="ll-h">Lock (vesting)</div>
-                <div class="field"><label for="llLock">Locked for you</label><div class="ll-unit"><input class="input num" id="llLock" inputmode="decimal" placeholder="0" autocomplete="off"><span>% of supply</span></div></div>
-                <div class="ll-two" id="llLockBox" hidden>
-                  <div class="field"><label for="llCliff">Cliff</label><div class="ll-unit"><input class="input num" id="llCliff" inputmode="decimal" placeholder="0" autocomplete="off"><span>days</span></div></div>
-                  <div class="field"><label for="llUnlock">Then unlocks over</label><div class="ll-unit"><input class="input num" id="llUnlock" inputmode="decimal" placeholder="30" autocomplete="off"><span>days</span></div></div>
+                <div class="note" id="llLimits"></div>
+                <h3 class="ln-h">Lock (vesting)</h3>
+                <div class="field"><label for="llLock">Locked for you</label><div class="ln-unit"><input class="input num" id="llLock" inputmode="decimal" placeholder="0" autocomplete="off"><span>% of supply</span></div></div>
+                <div class="ln-two" id="llLockBox" hidden>
+                  <div class="field"><label for="llCliff">Cliff</label><div class="ln-unit"><input class="input num" id="llCliff" inputmode="decimal" placeholder="0" autocomplete="off"><span>days</span></div></div>
+                  <div class="field"><label for="llUnlock">Then unlocks over</label><div class="ln-unit"><input class="input num" id="llUnlock" inputmode="decimal" placeholder="30" autocomplete="off"><span>days</span></div></div>
                 </div>
                 <div class="note" id="llLockNote">Locked tokens aren't sold on the curve. They start unlocking after the coin moves to its pool, and you claim them on Raydium.</div>
-                <div class="ll-h">Token</div>
+                <h3 class="ln-h">Token</h3>
                 <label class="check"><input type="checkbox" id="llT22"><span>Token-2022 coin, with an optional transfer fee</span></label>
-                <div class="note" id="llT22Note"></div>
-                <div class="ll-two ln-sec" id="llT22Box" hidden style="margin-top:12px">
-                  <div class="field"><label for="llTfee">Transfer fee (up to 5%)</label><div class="ll-unit"><input class="input num" id="llTfee" inputmode="decimal" placeholder="0" autocomplete="off"><span>%</span></div></div>
-                  <div class="field"><label for="llTmax">Fee cap per transfer</label><div class="ll-unit"><input class="input num" id="llTmax" inputmode="decimal" placeholder="1,000,000" autocomplete="off"><span>tokens</span></div></div>
+                <div class="ln-two" id="llT22Box" hidden>
+                  <div class="field"><label for="llTfee">Transfer fee (up to 5%)</label><div class="ln-unit"><input class="input num" id="llTfee" inputmode="decimal" placeholder="0" autocomplete="off"><span>%</span></div></div>
+                  <div class="field"><label for="llTmax">Fee cap per transfer</label><div class="ln-unit"><input class="input num" id="llTmax" inputmode="decimal" placeholder="1,000,000" autocomplete="off"><span>tokens</span></div></div>
                 </div>
-                <div class="ll-h">Dev buy</div>
-                <div class="field"><label for="llSlip">Slippage</label><div class="ll-unit"><input class="input num" id="llSlip" inputmode="decimal" value="1" autocomplete="off"><span>%</span></div>
+                <div class="note" id="llT22Note"></div>
+                <h3 class="ln-h">Dev buy</h3>
+                <div class="field"><label for="llSlip">Slippage</label><div class="ln-unit"><input class="input num" id="llSlip" inputmode="decimal" value="1" autocomplete="off"><span>%</span></div>
                   <div class="note">The dev buy runs in the launch transaction, so nobody can buy before it. Slippage only guards against our maths being off.</div></div>
-                <div class="note" id="llLimits"></div>
               </div>
             </details>
             <div class="sep"></div>
             <div id="llAct"></div>
-            <p class="note" style="margin:10px 0 0">You'll see the exact cost from a test run before you sign. Launching is permanent.</p>
+            <p class="note ln-after">You'll see the exact cost from a test run before you sign. Launching is permanent.</p>
           </form>
         </div>`;
       const f = $("#llForm", root), buy = $("#llBuy", root);
@@ -162,7 +146,7 @@
       drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
       drop.ondragleave = () => drop.classList.remove("over");
       drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); setFile(e.dataTransfer.files[0]); };
-      $("#llDesc", root).oninput = (e) => ($("#llCount", root).textContent = `${e.target.value.length}/500`);
+      $("#llDesc", root).oninput = (e) => ($("#llCount", root).textContent = e.target.value.length ? `${e.target.value.length}/500` : "");
       $("#llLinksBtn", root).onclick = () => { s.links = !s.links; $("#llLinks", root).hidden = !s.links; $("#llLinksBtn", root).innerHTML = s.links ? `${icon("minus")}Hide links` : `${icon("link")}Add links`; };
 
       // Options from chain: platforms (fees), listed pairs (config limits)
@@ -176,14 +160,14 @@
         } catch (e) {
           if (!B.alive(root)) return;
           $("#llPlat", root).innerHTML = "";
-          $("#llPlatNote", root).innerHTML = `Couldn't read LaunchLab's settings (${esc(e.message)}). <button type="button" class="btn btn-ghost btn-sm" id="llRetry">${icon("refresh-cw")}Try again</button>`;
+          $("#llPlatNote", root).innerHTML = `Couldn't read LaunchLab's settings (${why(e.message)}). <button type="button" class="btn btn-ghost btn-sm" id="llRetry">${icon("refresh-cw")}Try again</button>`;
           $("#llRetry", root).onclick = loadOptions;
         }
       }
       function paintPlatforms() {
         $("#llPlat", root).innerHTML = s.opts.platforms.map((p) => `<button type="button" role="radio" aria-checked="${p.id === s.platform.id}" class="${p.id === s.platform.id ? "on" : ""}" data-id="${esc(p.id)}" ${p.restricted ? "disabled" : ""}>${esc(p.label)}</button>`).join("");
         const p = s.platform, total = BigInt(p.feeRate) + BigInt(p.creatorFeeRate) + BigInt(s.pair?.config.tradeFeeRate || 0);
-        $("#llPlatNote", root).textContent = `Trading fee on the curve ${rate(total)}${BigInt(p.creatorFeeRate) > 0n ? `, of which ${rate(p.creatorFeeRate)} goes to you as creator` : ", none of it to the creator"}. Read from ${p.label}'s settings on Solana.`;
+        $("#llPlatNote", root).textContent = `Trading fee on the curve ${rate(total)}${BigInt(p.creatorFeeRate) > 0n ? `, of which ${rate(p.creatorFeeRate)} goes to you as creator` : ", none of it to the creator"}.`;
         // Review 5, B1: a platform with its own CPMM creator (LetsBonk) takes the pool's creator fee after the move.
         $("#llFeeBox", root).hidden = !!p.cpCreator;
         $("#llCpmmNote", root).textContent = p.cpmmCreatorFeeRate == null ? "" : p.cpCreator
@@ -201,7 +185,7 @@
       const pairsEl = $("#llPairs", root), pairQ = $("#llPairQ", root), pairNote = $("#llPairNote", root);
       function paintPairs() {
         const list = [...s.opts.quotes, ...(s.found && !s.opts.quotes.some((q) => q.mint === s.found.mint) ? [s.found] : [])];
-        pairsEl.innerHTML = list.map((r) => `<button type="button" role="option" aria-selected="${r.mint === s.pair.mint}" class="chip ln-q ${r.mint === s.pair.mint ? "on" : ""}" data-m="${esc(r.mint)}" title="${esc(r.name || r.symbol)}">${B.avatar(r)}<b>${esc(r.symbol)}</b>${r.listed ? "" : `<span class="dim mono">${esc(fmt.short(r.mint))}</span>`}</button>`).join("");
+        pairsEl.innerHTML = list.map((r) => `<button type="button" role="option" aria-selected="${r.mint === s.pair.mint}" class="chip ln-q ${r.mint === s.pair.mint ? "on" : ""}" data-m="${esc(r.mint)}" title="${esc(r.name || r.symbol)}">${r.icon ? B.avatar(r) : ""}<b>${esc(r.symbol)}</b>${r.listed ? "" : `<span class="dim mono">${esc(fmt.short(r.mint))}</span>`}</button>`).join("");
       }
       let fSeq = 0, fTimer;
       pairQ.oninput = () => {
@@ -229,11 +213,11 @@
         paintPairs(); paintPlatforms(); pairNote.textContent = pairText();
         const p = s.pair, c = p.config, unit = p.symbol;
         $("#llRaiseUnit", root).textContent = unit; $("#llUnit", root).textContent = unit;
-        for (const id of ["#llRaise", "#llBuy"]) $(id, root).parentElement.style.setProperty("--pr", `calc(${Math.min(unit.length, 12)}ch + 26px)`);
+        for (const id of ["#llRaise", "#llBuy"]) $(id, root).parentElement.style.setProperty("--pad", `calc(${Math.min(unit.length, 12)}ch + 26px)`);
         $("#llRaise", root).value = p.defaultRaise ? fmt.units(toUi(p.defaultRaise, p).toString(), p.decimals, p.decimals).replace(/,/g, "") : "";
         $("#llRaiseMin", root).textContent = `min ${amt(c.minFundRaisingB, p)} ${unit}`;
         const pc = (r) => `${Number(r) / 10_000}%`;
-        $("#llLimits", root).textContent = `${unit} pair limits read from chain: at least ${pc(c.minSellRateA)} sold on the curve, at most ${pc(c.maxLockRate)} locked, at least ${pc(c.minMigrateRateA)} left for the pool, supply at least ${fmt.num(Number(c.minSupplyA))} tokens.`;
+        $("#llLimits", root).textContent = `Limits for ${unit} pairs: at least ${pc(c.minSellRateA)} sold on the curve, at most ${pc(c.maxLockRate)} locked, at least ${pc(c.minMigrateRateA)} left for the pool, and a supply of at least ${fmt.num(Number(c.minSupplyA))} tokens.`;
         buy.value = ""; paintChips(); paintBalance(); quote();
       }
 
@@ -331,7 +315,7 @@
       loadLib().then((lib) => lib.newMint()).then((m) => { s.mint = m; quote(); }).catch((e) => {
         if (!B.alive(root)) return;
         const no = $("#llNo", root); no.hidden = false;
-        no.innerHTML = `<div class="notice" style="margin-bottom:14px">${icon("circle-alert")}<div>${/helper/.test(e?.message) ? esc(e.message) : "This browser can't make the coin's address key (it needs Ed25519 in WebCrypto). Use a current Chrome, Edge, Firefox or Safari."}</div></div>`;
+        no.innerHTML = `<div class="notice err">${icon("circle-alert")}<div>${/helper/.test(e?.message) ? esc(e.message) : "This browser can't make the coin's address key (it needs Ed25519 in WebCrypto). Use a current Chrome, Edge, Firefox or Safari."}</div></div>`;
         f.hidden = true;
       });
       loadOptions();
@@ -367,7 +351,9 @@
             const m = r.summary, P = m.platform, tok = (raw) => `${tokenText(raw)} (${pctOf(raw, m.supply)})`, unit = esc(pair.symbol), pf = m.quote.transferFee;
             const ok = await B.confirm({
               title: `Launch ${m.name}?`, ok: "Launch",
-              body: `<div class="kv"><span>Coin</span><span>${esc(m.name)} <span class="mono">${esc(m.symbol)}</span></span></div>
+              body: `<div class="ln-review">
+                ${costBlock(sol ? "Leaves your wallet (test run)" : "SOL for the launch (test run)", m.costLamports)}
+                <div class="kv"><span>Coin</span><span>${esc(m.name)} <span class="mono">${esc(m.symbol)}</span></span></div>
                 <div class="kv"><span>Platform</span><span>${esc(P.label)}</span></div>
                 <div class="kv"><span>Paired with</span>${coinTag(pair)}</div>
                 ${pair.listed ? "" : `<div class="kv"><span>Pair address</span>${B.copyBtn(pair.mint)}</div>`}
@@ -376,13 +362,13 @@
                 <div class="kv"><span>Sold on the curve</span><span class="num">${tok(m.totalSellA)}</span></div>
                 <div class="kv"><span>Raise target</span><span class="num">${amt(m.raise, pair)} ${unit}</span></div>
                 <div class="kv"><span>Moves to</span><span>${P.cpCreator ? `Raydium CPMM pool. Its creator fee goes to ${esc(P.label)}, not to you` : `Raydium CPMM pool, creator fees in ${m.creatorFeeOn ? "both tokens" : unit}`}</span></div>
-                <div class="kv"><span>Locked for you</span><span class="num">${m.totalLocked === "0" ? "None" : `${tok(m.totalLocked)}, ${m.cliff === "0" ? "no cliff" : `${days(m.cliff)} cliff`}, then over ${days(m.unlock)}`}</span></div>
+                <div class="kv"><span>Locked for you</span>${m.totalLocked === "0" ? "<span>None</span>" : `<span class="num">${tok(m.totalLocked)}, ${m.cliff === "0" ? "no cliff" : `${days(m.cliff)} cliff`}, then over ${days(m.unlock)}</span>`}</div>
                 ${m.transferFee ? `<div class="kv"><span>Transfer fee</span><span class="num">${m.transferFee.bps / 100}%, at most ${tokenText(m.transferFee.maxFee)} tokens a transfer</span></div>
-                <div class="note">Nobody can collect this fee, not even you. Holders lose it on every transfer, including your dev buy.</div>` : ""}
-                <div class="kv"><span>Dev buy</span><span class="num">${m.devBuy === "0" ? "None" : `exactly ${amt(m.devBuy, pair)} ${unit}`}</span></div>
+                <div class="notice warn">${icon("circle-alert")}<div>Nobody can collect this fee, not even you. Holders lose it on every transfer, including your dev buy.</div></div>` : ""}
+                <div class="kv"><span>Dev buy</span>${m.devBuy === "0" ? "<span>None</span>" : `<span class="num">exactly ${amt(m.devBuy, pair)} ${unit}</span>`}</div>
                 ${m.devBuy !== "0" ? `<div class="kv"><span>You get</span><span class="num">about ${tok(m.tokens)}, at least ${tokenText(m.minTokens)}${pf ? `, after ${esc(pair.symbol)}'s own ${pf.bps / 100}% transfer fee` : ""}</span></div>` : ""}
-                <div class="kv"><span>${sol ? "Leaves your wallet (test run)" : "SOL for the launch (test run)"}</span><span class="num">${m.costLamports ? fmt.sol(m.costLamports, 6) + " SOL" : "–"}</span></div>
-                <div class="note" style="margin-top:8px"><b>Launching is permanent.</b> The name, ticker, image, platform, pair, supply, curve, raise target, lock${m.transferFee ? ", transfer fee" : ""} and creator fee option can't be changed.</div>`,
+                ${perm(`The name, ticker, image, platform, pair, supply, curve, raise target, lock${m.transferFee ? ", transfer fee" : ""} and creator fee option can't be changed.`)}
+              </div>`,
             });
             if (!ok || !B.alive(root)) return;
             step("Approve in your wallet…");
@@ -413,8 +399,8 @@
       <h1 class="page-h">${c.pending ? "Launch sent" : "Coin launched"}</h1>
       <p class="page-sub" id="llDoneSub">${c.pending ? "It isn't confirmed yet and may still land. Don't launch it again until you've checked your wallet's activity." : `It's live on ${esc(c.platform.label)} now.`}</p>
       <div class="tool-narrow">
-        <div class="card">
-          <div class="ln-done"><img src="${esc(c.image)}" alt=""><div><div class="row-name">${esc(c.name)}</div><div class="row-sub mono">${esc(c.symbol)}</div></div></div>
+        <div class="card ln-card">
+          <div class="ln-done"><img src="${esc(c.image)}" alt=""><div class="row-main"><div class="row-name">${esc(c.name)}</div><div class="row-sub mono">${esc(c.symbol)}</div></div><span class="tag ${c.pending ? "warn" : "ok"}" id="llDoneTag">${c.pending ? "Not confirmed" : "Live"}</span></div>
           <div class="kv"><span>Coin address</span>${B.copyBtn(c.mint)}</div>
           <div class="kv"><span>Paired with</span>${coinTag(c.pair)}</div>
           ${c.devBuy !== "0" ? `<div class="kv"><span>Dev buy</span><span class="num">${amt(c.devBuy, c.pair)} ${esc(c.pair.symbol)} for at least ${tokenText(c.minTokens)} tokens</span></div>` : ""}
@@ -438,10 +424,12 @@
       if (!B.alive(root)) return;
       root.querySelector(".page-h").textContent = "Coin launched";
       $("#llDoneSub", root).textContent = `It's live on ${c.platform.label} now.`;
+      Object.assign($("#llDoneTag", root), { className: "tag ok", textContent: "Live" });
     }, (e) => {
       if (!B.alive(root) || e?.unknown) return;
       root.querySelector(".page-h").textContent = "Launch didn't go through";
       $("#llDoneSub", root).textContent = `${e.message} Nothing was launched. You can try again with a new coin address.`;
+      Object.assign($("#llDoneTag", root), { className: "tag err", textContent: "Not launched" });
     });
   }
 
@@ -466,19 +454,20 @@
         try { await B.config(); r = await B.post("/api/launchlab/claim", { wallet, quoteMints: B.store.get(PAIRS_KEY, []) }); }
         catch (e) {
           if (!B.alive(root) || window.wallet.address !== wallet) return;
-          body.innerHTML = `<div class="card"><div class="empty">${esc(e.message)}<div style="margin-top:12px"><button class="btn btn-ghost btn-sm" id="lcRetry">${icon("refresh-cw")}Try again</button></div></div></div>`;
+          body.innerHTML = `<div class="notice err">${icon("circle-alert")}<div>${esc(e.message)}<div class="ln-retry"><button class="btn btn-ghost btn-sm" id="lcRetry">${icon("refresh-cw")}Try again</button></div></div></div>`;
           $("#lcRetry", root).onclick = paint; return;
         }
         if (!B.alive(root) || window.wallet.address !== wallet) return;
-        const what = (x) => `${amt(x.amount, x)} ${x.symbol}`;
+        const what = (x) => `${amt(x.amount, x)} ${x.symbol}`, one = r.fees.length === 1 ? r.fees[0] : null;
         body.innerHTML = `
-          <div class="card">
+          <div class="card ln-card ln-claim">${r.fees.length ? `
             <span class="label">Ready to claim</span>
-            ${r.fees.length ? r.fees.map((x) => `<div class="kv">${coinTag(x)}<span class="num">${esc(what(x))}</span></div>`).join("") : ""}
+            ${one ? `<div class="big">${esc(what(one))}</div>` : r.fees.map((x) => `<div class="kv">${coinTag(x)}<span class="num">${esc(what(x))}</span></div>`).join("")}
             <div class="sep"></div>
-            <div id="lcAct">${B.cfg.blocked ? B.blockedNotice() : r.fees.length ? `<button class="btn btn-wide" id="lcGo">${icon("hand-coins")}Claim ${r.fees.length > 1 ? "all" : esc(what(r.fees[0]))}</button>` : `<div class="empty">No LaunchLab creator fees to claim yet. Fees from coins you launched show up here as people trade them on the curve.</div>`}</div>
+            <div id="lcAct">${B.cfg.blocked ? B.blockedNotice() : `<button class="btn btn-wide" id="lcGo">${icon("hand-coins")}Claim ${one ? esc(what(one)) : "all"}</button>`}</div>` : `
+            <div class="empty">No LaunchLab creator fees to claim yet. Fees from coins you launched show up here as people trade them on the curve.</div>`}
           </div>
-          <p class="note" style="margin-top:10px">Fees from the CPMM pool after a coin moves, and unlocked vested tokens, are claimed on Raydium. On LetsBonk coins, the pool's creator fee goes to LetsBonk.</p>`;
+          ${fine("Fees from the CPMM pool after a coin moves, and unlocked vested tokens, are claimed on Raydium. On LetsBonk coins, the pool's creator fee goes to LetsBonk.")}`;
         const go = $("#lcGo", root);
         if (go) go.onclick = () => B.busy(go, async (step) => {
           try {

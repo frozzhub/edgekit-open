@@ -125,6 +125,35 @@ textarea.input{height:auto;min-height:90px;padding:10px 12px;resize:vertical}
 .notice .i{color:var(--amber);margin-top:2px}
 .sep{height:1px;background:var(--line);margin:14px 0}
 
+/* colour states, shared by every tool: ok = safe/done/profit, err = danger/loss, warn = check this, info = neutral fact.
+   Use them for meaning only (a verdict, a result, a risk), never for decoration. */
+.notice.ok{border-color:color-mix(in srgb,var(--green) 30%,transparent);background:color-mix(in srgb,var(--green) 8%,var(--bg))}.notice.ok .i{color:var(--green)}
+.notice.warn{border-color:color-mix(in srgb,var(--amber) 30%,transparent);background:color-mix(in srgb,var(--amber) 8%,var(--bg))}.notice.warn .i{color:var(--amber)}
+.notice.err{border-color:color-mix(in srgb,var(--red) 30%,transparent);background:color-mix(in srgb,var(--red) 8%,var(--bg))}.notice.err .i{color:var(--red)}
+.notice.info{border-color:color-mix(in srgb,var(--blue) 30%,transparent);background:color-mix(in srgb,var(--blue) 8%,var(--bg))}.notice.info .i{color:var(--blue)}
+.notice b{color:var(--text);font-weight:500}
+/* soft tinted status chip, normal case */
+.tag{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:6px;font-size:12px;font-weight:500;white-space:nowrap;background:var(--g1);color:var(--soft)}
+.tag .i{width:12px;height:12px}
+.tag.ok{background:color-mix(in srgb,var(--green) 14%,transparent);color:var(--green)}
+.tag.warn{background:color-mix(in srgb,var(--amber) 14%,transparent);color:var(--amber)}
+.tag.err{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red)}
+.tag.info{background:color-mix(in srgb,var(--blue) 14%,transparent);color:var(--blue)}
+/* the one headline answer of a tool: a verdict or a big number */
+.verdict{display:flex;gap:12px;align-items:flex-start;padding:16px;border-radius:10px;border:1px solid var(--line);background:var(--g1)}
+.verdict>.i{width:20px;height:20px;margin-top:2px;color:var(--soft)}
+.verdict h3{margin:0 0 2px;font-size:16px;font-weight:600;letter-spacing:-.01em}
+.verdict p{color:var(--soft);font-size:13px}
+.verdict.ok{border-color:color-mix(in srgb,var(--green) 30%,transparent);background:color-mix(in srgb,var(--green) 8%,var(--bg))}.verdict.ok>.i,.verdict.ok h3{color:var(--green)}
+.verdict.warn{border-color:color-mix(in srgb,var(--amber) 30%,transparent);background:color-mix(in srgb,var(--amber) 8%,var(--bg))}.verdict.warn>.i,.verdict.warn h3{color:var(--amber)}
+.verdict.err{border-color:color-mix(in srgb,var(--red) 30%,transparent);background:color-mix(in srgb,var(--red) 8%,var(--bg))}.verdict.err>.i,.verdict.err h3{color:var(--red)}
+.big{font:500 28px/1.15 var(--mono);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.big.up{color:var(--green)}.big.down{color:var(--red)}
+/* numbered how-to steps */
+.steps{margin:0;padding:0;list-style:none;counter-reset:st;display:flex;flex-direction:column;gap:10px}
+.steps li{counter-increment:st;display:flex;gap:10px;font-size:13.5px;color:var(--soft)}
+.steps li::before{content:counter(st);flex:none;width:20px;height:20px;border-radius:6px;background:var(--g2);color:var(--text);font:500 12px/20px var(--mono);text-align:center}
+
 /* coin rows */
 .rows{display:flex;flex-direction:column}
 .row{display:flex;align-items:center;gap:12px;padding:8px;border-radius:6px;cursor:pointer;min-width:0;transition:background .12s}
@@ -200,6 +229,7 @@ textarea.input{height:auto;min-height:90px;padding:10px 12px;resize:vertical}
 @keyframes spin{to{transform:rotate(360deg)}}
 
 @media (max-width:900px){
+  .grid2{grid-template-columns:minmax(0,1fr)}
   .grid2{grid-template-columns:1fr}
   .stats{grid-template-columns:repeat(2,1fr)}
 }
@@ -218,3 +248,13 @@ textarea.input{height:auto;min-height:90px;padding:10px 12px;resize:vertical}
   .palette{padding-top:10px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.word .beta{margin-left:8px;height:18px;padding:0 6px;border-radius:5px;background:var(--g2);color:var(--soft);font:500 11px/18px var(--sans);letter-spacing:0}
+/* hidden must always win over .field/.btn display rules (a hidden Send button still showing let users resend) */
+[hidden]{display:none!important}
+/* light mode: tinted tags need darker text for 4.5:1 at 12px */
+[data-theme="light"] .tag.ok{color:#1f6430}[data-theme="light"] .tag.err{color:#a8191e}[data-theme="light"] .tag.info{color:#00509f}[data-theme="light"] .tag.warn{color:#8a4500}
+/* stacks that already use gap don't need the card+card margin */
+[style*="gap"]>.card+.card{margin-top:0}
+/* phones: 32px+ tap targets for the small controls */
+@media (max-width:760px){.seg button,.chip{height:32px}.chip{min-width:32px}.addr{min-height:32px;padding:0 2px}.kv>.addr,.kv .addr{margin:-6px 0}}
+.dialog{overflow:auto}

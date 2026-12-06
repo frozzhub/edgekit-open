@@ -8,20 +8,22 @@
   const POLL_MS = 4000;
 
   if (!document.getElementById("pay-css")) document.head.insertAdjacentHTML("beforeend", `<style id="pay-css">
-    .pay-segrow{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
     .pay-two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
     .pay-qr{display:flex;justify-content:center;padding:4px 0 12px}
     .pay-qr canvas{width:100%;max-width:260px;height:auto;image-rendering:pixelated;border-radius:8px}
-    .pay-big{font-size:26px;font-weight:600;text-align:center;margin:2px 0 4px}
+    .pay-amt{text-align:center;margin:2px 0 4px}
+    .pay-err:not(:empty){margin-bottom:12px}
     .pay-st{display:flex;align-items:center;gap:8px;justify-content:center;padding:12px;border-radius:8px;background:var(--g1);margin-top:12px;font-size:14px}
+    .pay-st:has(.up){background:color-mix(in srgb,var(--green) 8%,var(--bg));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--green) 30%,transparent)}
+    .pay-st:has(.down){background:color-mix(in srgb,var(--red) 8%,var(--bg));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--red) 30%,transparent)}
     .pay-link{font:12px/1.5 var(--mono);word-break:break-all;margin:6px 0 0;color:var(--soft)}
-    .pay-acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+    .pay-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
     @media (max-width:520px){.pay-two{grid-template-columns:1fr}}
   </style>`);
 
   const seg = (name, opts, on) => `<div class="seg" data-seg="${name}">${opts.map(([v, t]) => `<button type="button" data-v="${esc(v)}" class="${v === on ? "on" : ""}">${esc(t)}</button>`).join("")}</div>`;
   const kv = (k, v) => `<div class="kv"><span>${esc(k)}</span><span class="num">${v}</span></div>`;
-  const warn = (t) => `<div class="notice">${icon("circle-alert")}<div>${esc(t)}</div></div>`;
+  const warn = (t, kind = "err") => `<div class="notice ${kind}">${icon("circle-alert")}<div>${esc(t)}</div></div>`;
   const n = (x, dp) => (isFinite(x) ? x.toLocaleString("en-US", { maximumFractionDigits: dp }) : "Unknown");
 
   function draw(q, scale) {
@@ -47,7 +49,7 @@
         <div class="field"><label for="amt" id="amtL">Amount (SOL)</label><input class="input num" id="amt" inputmode="decimal" autocomplete="off" placeholder="0.5"><p class="note" style="margin:6px 0 0">Use a dot for decimals, like 0.5. No commas.</p></div>
         <div class="pay-two"><div class="field"><label for="lab">Label (optional)</label><input class="input" id="lab" maxlength="32" autocomplete="off" placeholder="Your shop"></div>
           <div class="field"><label for="msg">Note (optional)</label><input class="input" id="msg" maxlength="80" autocomplete="off" placeholder="Order 42"></div></div>
-        <div id="err"></div><button class="btn btn-wide" id="go">${icon("qr-code")}Make request</button></div>
+        <div id="err" class="pay-err"></div><button class="btn btn-wide" id="go">${icon("qr-code")}Make request</button></div>
         <div id="out" style="margin-top:14px"></div>`;
       const fiatRow = $("#fiatRow", el), amtL = $("#amtL", el);
       const paintLabel = () => { fiatRow.hidden = priceIn !== "fiat"; amtL.textContent = `Amount (${priceIn === "fiat" ? $("#cur", el).value : priceIn})`; };
@@ -79,15 +81,15 @@
         const fx = r.fiat;
         out.innerHTML = `<div class="card">
           <div class="card-h"><h2>Request</h2><span class="muted">${esc(r.label || "")}</span></div>
-          ${q ? `<div class="pay-qr"></div>` : warn("This request is too long for a QR code. Share the link instead.")}
-          <div class="pay-big num">${esc(r.amount)} ${esc(r.token)}</div>
+          ${q ? `<div class="pay-qr"></div>` : warn("This request is too long for a QR code. Share the link instead.", "warn")}
+          <div class="big pay-amt">${esc(r.amount)} ${esc(r.token)}</div>
           ${fx ? `<p class="note" style="text-align:center;margin:0">${esc(fx.amount)} ${esc(fx.code)}, rate locked at 1 ${esc(r.token)} = ${esc(n(fx.perToken, 2))} ${esc(fx.code)}</p>` : ""}
           ${r.dropped.length ? `<p class="note" style="text-align:center">The QR code leaves out the ${esc(r.dropped.join(" and "))} so it fits. The link below has everything.</p>` : ""}
           <div class="sep"></div>
           ${kv("To", copyBtn(r.recipient))}${r.message ? kv("Note", esc(r.message)) : ""}${kv("Reference", copyBtn(r.reference))}
           ${fx ? kv("Rates from", esc(new Date(fx.ratesAt).toLocaleString())) : ""}
           <p class="pay-link">${esc(r.link)}</p>
-          <div class="pay-acts">${copyBtn(r.link, "Copy link")}${q ? `<button class="btn btn-ghost btn-sm" data-dl>${icon("download")}Download QR</button>` : ""}</div>
+          <div class="pay-acts"><button class="btn btn-ghost btn-sm" data-copy="${esc(r.link)}">${icon("copy")}Copy link</button>${q ? `<button class="btn btn-ghost btn-sm" data-dl>${icon("download")}Download QR</button>` : ""}</div>
           <div class="pay-st" data-st>${icon("loader", "spin")}<span>Waiting for payment…</span></div>
           <p class="note" style="margin-top:10px">Only a confirmed payment of at least ${esc(r.amount)} ${esc(r.token)} into this wallet, made with this request, shows as paid. Check your wallet too before you hand anything over.</p></div>`;
         if (q) {

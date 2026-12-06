@@ -1,24 +1,28 @@
 // Website builder (T21, from Ship It): describe a site, we build it, change it with more prompts, put it live at /s/<name>.
 // The edit key for each site stays in this browser (localStorage "mySites").
 (() => {
-  const { $, esc, icon, api, post, alive, copyBtn } = B;
+  const { $, esc, icon, api, post, alive } = B;
   const KEY = "mySites";
   const STYLES = [["", "Let it pick"], ["Mascot poster", "Mascot poster"], ["Sticker cartoon", "Sticker cartoon"], ["Neo-brutalist", "Brutalist"], ["Terminal", "Terminal"], ["Pixel arcade", "Pixel"], ["Cinematic premium", "Cinematic"]];
   const EXPECT = 22_000; // typical page length in characters, for the progress bar
   if (!document.getElementById("st-css")) document.head.insertAdjacentHTML("beforeend", `<style id="st-css">
     .st-grid{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:16px;align-items:start}
-    @media (max-width:900px){.st-grid{grid-template-columns:minmax(0,1fr)}.st-grid>#main{order:-1}.st-none{display:none}}
+    @media (max-width:1000px){.st-grid{grid-template-columns:minmax(0,1fr)}.st-grid>#main{order:-1}.st-none{display:none}}
     .st-frame{position:relative;border-radius:10px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--line);background:var(--g1);aspect-ratio:4/5;max-height:78vh;width:100%}
     .st-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
     .st-frame .empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px}
     .st-bar{height:4px;border-radius:2px;background:var(--g2);overflow:hidden;margin:10px 0 6px}.st-bar i{display:block;height:100%;background:var(--text);width:0;transition:width .4s}
     .st-view{display:flex;gap:6px;margin-bottom:8px;align-items:center}.st-view .grow{flex:1}
     .st-frame.phone{max-width:390px;margin:0 auto;aspect-ratio:390/760}
-    .st-live{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.st-live .mono{word-break:break-all;font-size:13px}
+    .st-stack{display:flex;flex-direction:column;gap:14px}
+    .st-live{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+    .st-url{display:inline-flex;align-items:center;min-height:32px;min-width:0;font-size:13px;overflow-wrap:anywhere;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
+    .st-url:hover{text-decoration-color:currentColor}
+    .st-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.st-acts .st-down{color:var(--red)}
     .st-slug{display:flex;align-items:center;gap:0}.st-slug span{font:13px var(--mono);color:var(--soft);padding:0 8px 0 0;white-space:nowrap}
     .st-v{padding:9px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}.st-v:last-child{border-bottom:0}
-    .st-v .row-main{min-width:0}.st-v .note{margin-top:2px}
-    .st-tag{font:500 11px var(--mono);padding:2px 6px;border-radius:4px;background:var(--g2);color:var(--soft)}
+    .st-v .row-main{min-width:0;flex:1}.st-v .note{margin-top:2px}
+    .st-v .tag{flex:none}
   </style>`);
 
   const mine = () => B.store.get(KEY, []);
@@ -49,7 +53,7 @@
     async render(root, id) {
       const list = mine();
       root.innerHTML = `<h1 class="page-h">Website</h1><p class="page-sub">Describe the site. An AI model builds it in about a minute, you change it with more prompts, then put it live on edgekit with one click.</p>
-        <div class="st-grid"><div class="ut-stack" id="side"></div><div id="main"></div></div>`;
+        <div class="st-grid"><div class="st-stack" id="side"></div><div id="main"></div></div>`;
       const side = $("#side", root), main = $("#main", root);
       const st = { id: id && keyOf(id) ? id : null, site: null, versions: [], view: "desk", building: false };
 
@@ -61,7 +65,7 @@
         main.querySelectorAll("#vw [data-v]").forEach((b) => (b.onclick = () => { st.view = b.dataset.v; paintMain(); }));
       };
 
-      const notice = () => { const e = st.error; st.error = null; return e ? `<div class="notice" style="margin-bottom:0">${icon("circle-alert")}<div>${esc(e)}</div></div>` : ""; };
+      const notice = () => { const e = st.error; st.error = null; return e ? `<div class="notice err">${icon("circle-alert")}<div>${esc(e)}</div></div>` : ""; };
       const paintNew = (draft = {}) => {
         side.innerHTML = `${notice()}<div class="card">
           <div class="field"><label for="stCoin">Coin address (optional)</label><input class="input mono" id="stCoin" placeholder="Leave empty for a project site" autocomplete="off" spellcheck="false" value="${esc(draft.mint || "")}"><div class="note" style="margin-top:4px">With a coin, the site gets a Buy button, live chart, price and a copyable CA.</div></div>
@@ -81,25 +85,28 @@
       };
 
       const paintSite = () => {
-        const s = st.site;
+        const s = st.site, pubOn = !s.liveUrl || s.publishedVersion !== s.version;
+        // One primary button: publishing while there is something to put live, otherwise the edit.
         side.innerHTML = `${notice()}<div class="card">
             <div class="field"><label for="stEdit">Change something</label><textarea class="input" id="stEdit" maxlength="2000" rows="4" placeholder="Make the hero bigger and add a roadmap section with three phases."></textarea></div>
-            <button class="btn btn-wide" id="stEditGo">${icon("wand-sparkles")}Apply change</button>
+            <button class="btn btn-wide${pubOn ? " btn-ghost" : ""}" id="stEditGo">${icon("wand-sparkles")}Apply change</button>
             ${s.summary?.length ? `<div class="note" style="margin-top:10px">Last build: ${s.summary.map(esc).join(" · ")}</div>` : ""}</div>
-          <div class="card"><div class="card-h"><h3>${s.liveUrl ? "Live" : "Put it live"}</h3></div>
-            ${s.liveUrl ? `<div class="st-live"><a class="mono" href="${esc(s.liveUrl)}" target="_blank" rel="noopener">${esc(s.liveUrl.replace(/^https?:\/\//, ""))}</a>${copyBtn(s.liveUrl, "Copy link")}</div>
-              ${s.publishedVersion !== s.version ? `<p class="note">The live site is version ${s.publishedVersion}. Your latest is version ${s.version}.</p><button class="btn btn-sm" id="stPub">${icon("upload")}Put version ${s.version} live</button>` : `<p class="note">Version ${s.version} is live.</p>`}
-              <button class="btn btn-ghost btn-sm" id="stUnpub" style="margin-top:8px">Take it down</button>`
+          <div class="card"><div class="card-h"><h3>${s.liveUrl ? "Live" : "Put it live"}</h3>${s.liveUrl ? (s.publishedVersion !== s.version ? `<span class="tag warn">Version ${s.publishedVersion} is live</span>` : `<span class="tag ok">${icon("check")}Version ${s.version} is live</span>`) : ""}</div>
+            ${s.liveUrl ? `<div class="st-live"><a class="mono st-url" href="${esc(s.liveUrl)}" target="_blank" rel="noopener">${esc(s.liveUrl.replace(/^https?:\/\//, ""))}</a></div>
+              ${s.publishedVersion !== s.version ? `<p class="note">Your latest is version ${s.version}. Put it live to replace version ${s.publishedVersion}.</p>` : ""}
+              <div class="st-acts">${s.publishedVersion !== s.version ? `<button class="btn btn-sm" id="stPub">${icon("upload")}Put version ${s.version} live</button>` : ""}<button class="btn btn-ghost btn-sm" data-copy="${esc(s.liveUrl)}">${icon("copy")}Copy link</button><button class="btn btn-ghost btn-sm st-down" id="stUnpub">Take it down</button></div>`
             : `<div class="field"><label for="stSlug">Link</label><div class="st-slug"><span>${esc(location.host)}/s/</span><input class="input mono" id="stSlug" maxlength="32" value="${esc(s.slug || (s.coin?.symbol || "").toLowerCase().replace(/[^a-z0-9-]/g, ""))}" placeholder="yourname"></div></div>
               <button class="btn btn-wide" id="stPub">${icon("upload")}Put it live</button>`}
           </div>
-          <div class="card"><div class="card-h"><h3>Versions</h3></div>${st.versions.map((v) => `<div class="st-v"><span class="st-tag">v${v.version}</span><div class="row-main"><div>${esc(v.prompt)}</div><div class="note">${ago(v.createdAt)}${v.live ? " · live" : ""}</div></div>${v.current ? `<span class="note">Current</span>` : `<button class="btn btn-ghost btn-sm" data-restore="${v.version}">Restore</button>`}</div>`).join("")}</div>
-          <a class="muted" href="#/site/new" style="font-size:13px">${icon("plus")}Build another site</a>`;
+          <div class="card"><div class="card-h"><h3>Versions</h3></div>${st.versions.map((v) => `<div class="st-v"><span class="tag num">v${v.version}</span><div class="row-main"><div>${esc(v.prompt)}</div><div class="note">${ago(v.createdAt)}</div></div>${v.live ? `<span class="tag ok">Live</span>` : ""}${v.current ? `<span class="tag">Current</span>` : `<button class="btn btn-ghost btn-sm" data-restore="${v.version}">Restore</button>`}</div>`).join("")}</div>
+          <div><a class="btn btn-ghost btn-sm" href="#/site/new">${icon("plus")}Build another site</a></div>`;
         $("#stEditGo", side).onclick = () => { const p = $("#stEdit", side).value.trim(); if (p.length < 4) return $("#stEdit", side).focus(); run({ prompt: p, id: st.id, key: keyOf(st.id), mode: "edit" }); };
         const pub = $("#stPub", side);
         if (pub) pub.onclick = () => act(pub, "/api/sites/publish", { slug: $("#stSlug", side)?.value.trim().toLowerCase() || s.slug }, "Your site is live.");
+        const slug = $("#stSlug", side);
+        if (slug) slug.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) pub.click(); };
         const un = $("#stUnpub", side);
-        if (un) un.onclick = () => { if (confirm("Take the site down? The link stops working until you put it live again.")) act(un, "/api/sites/unpublish", {}, "Taken down."); };
+        if (un) un.onclick = async () => { if (await B.confirm({ title: "Take the site down?", body: "The link stops working until you put it live again.", ok: "Take it down", danger: true })) act(un, "/api/sites/unpublish", {}, "Taken down."); };
         side.querySelectorAll("[data-restore]").forEach((b) => (b.onclick = () => act(b, "/api/sites/restore", { version: +b.dataset.restore }, "Restored as a new version.")));
         paintMain();
       };
@@ -111,7 +118,7 @@
       };
       async function act(btn, path, extra, done) {
         btn.disabled = true;
-        try { apply(await post(path, { id: st.id, key: keyOf(st.id), ...extra })); if (alive(root)) { paintSite(); B.toast(done); } }
+        try { apply(await post(path, { id: st.id, key: keyOf(st.id), ...extra })); if (alive(root)) { paintSite(); B.toast(done, "ok"); } }
         catch (e) { B.toast(e.message, "err"); btn.disabled = false; }
       }
       async function load() {

@@ -15,24 +15,36 @@
   }));
 
   // Layout only: colours, fonts and radii come from style.css.
+  // The strip is the basket: one segment per coin, as wide as its share, with the coin's icon and share
+  // on top when the segment has room (container queries, so each segment decides for itself).
   const CSS = `
+.bk-grid>*{min-width:0}
 .bk-hero{padding:22px}
-.bk-stack{display:flex;align-items:center;gap:12px;min-height:44px;margin-bottom:18px}
-.bk-avs{display:flex;min-width:0}
-.bk-avs .av{width:40px;height:40px;border:2px solid var(--panel)}
-.bk-avs .av+.av{margin-left:-12px}
-.bk-avs .bk-ph{border:1px dashed var(--line2);background:none}
+.bk-hero .chip{min-width:32px}
+.bk-strip{display:flex;gap:4px;margin-bottom:20px}
+.bk-seg{container-type:inline-size;display:flex;flex-direction:column;gap:10px;min-width:3px;transition:flex-grow .2s ease}
+.bk-lab{display:flex;align-items:center;gap:8px;height:32px;min-width:0;overflow:hidden}
+.bk-lab .av{width:min(32px,100cqw);height:auto;aspect-ratio:1;border-radius:8px}
+.bk-lab b{font:500 12.5px var(--mono);color:var(--soft);white-space:nowrap}
+.bk-fill{height:6px;border-radius:3px;background:var(--text)}
+.bk-seg:nth-child(even) .bk-fill{opacity:.55}
+.bk-seg.bk-gap .bk-fill,.bk-seg.bk-ph .bk-fill{background:none;border:1px dashed var(--line2);opacity:1}
+.bk-strip.bk-over .bk-fill{background:var(--amber)}
+.bk-ph{cursor:pointer}
+.bk-plus{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:8px;border:1px dashed var(--line2);color:var(--faint);transition:border-color .15s,color .15s}
+.bk-ph b{font:500 13px var(--sans);color:var(--soft)}
+.bk-ph:hover .bk-plus,.bk-seg.bk-ph:hover .bk-fill{border-color:var(--soft)}
+.bk-ph:hover .bk-plus{color:var(--text)}
+@container (max-width:92px){.bk-lab b{display:none}}
+@container (max-width:15px){.bk-lab .av{display:none}}
 .bk-amt{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
 .bk-amt-in{display:flex;align-items:center;gap:10px;flex:1 1 220px;min-width:0}
 .bk-total{height:56px;font-size:30px}
+.bk-cap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin-top:10px;font-size:12.5px}
 .bk-bal{margin-left:auto}
-.bk-bar{display:flex;gap:2px;height:8px;margin:22px 0 8px}
-.bk-bar span{min-width:3px;background:var(--accent)}
-.bk-bar .bk-gap{background:var(--line)}
-.bk-cap{display:flex;justify-content:space-between;gap:10px;font-size:12px}
 .bk-opts{display:flex;flex-wrap:wrap;gap:14px 28px;margin:20px 0 18px}
 .bk-opts>div{display:flex;flex-direction:column;gap:6px}
-.bk-msg{margin:0 0 12px}
+.bk-msg>*{margin:0 0 12px}
 .bk-actions{display:flex;gap:8px}
 .bk-actions .btn{height:48px}
 .bk-actions .bk-buy{flex:1}
@@ -44,17 +56,25 @@
 .bk-sub{margin:16px 0 4px}
 .bk-q{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:4px 16px;align-items:center;padding:8px 4px;font-size:13px}
 .bk-q>:not(:first-child){text-align:right}
+.bk-qh{padding-top:0;font-size:12px;color:var(--faint)}
+.bk-qerr{grid-column:3/-1}
+.bk-amber{color:var(--amber)}.bk-ok{color:var(--green)}
 .bk-res{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:4px 14px;align-items:center;padding:8px 4px;font-size:13px}
 .bk-res>:last-child{text-align:right}
+.bk-res .tag{margin-right:4px}
 .bk-res a{text-decoration:underline;text-underline-offset:2px}
 .bk-coin{display:flex;align-items:center;gap:8px;min-width:0}
 .bk-coin b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk-out .verdict{margin-bottom:10px}
 .bk-out .notice{margin-top:10px}
-.bk-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:12px}
+.bk-qnote{margin-top:10px}
+.bk-foot{display:flex;justify-content:flex-end;margin-top:12px}
 .bk-saved .row{cursor:default}
-.bk-saved .bk-avs .av{width:22px;height:22px;border-width:1px}
-.bk-saved .bk-avs .av+.av{margin-left:-7px}
-@media (max-width:520px){.bk-q{grid-template-columns:minmax(0,1fr) auto auto}.bk-q .bk-hide{display:none}.bk-total{font-size:24px}.bk-hero{padding:16px}}`;
+.bk-avs{display:flex;flex:none}
+.bk-avs .av{width:22px;height:22px;border:1px solid var(--panel)}
+.bk-avs .av+.av{margin-left:-7px}
+@media (max-width:520px){.bk-q{grid-template-columns:minmax(0,1fr) auto auto}.bk-q .bk-hide{display:none}.bk-qerr{grid-column:1/-1}.bk-total{font-size:24px}.bk-hero{padding:16px}
+  .bk-res{grid-template-columns:minmax(0,1fr)}.bk-res>:last-child{text-align:left;padding-left:30px}.bk-coin .num{white-space:nowrap}}`;
 
   B.tool({
     id: "basket", group: "Trade", title: "Basket", desc: "Split SOL across coins you pick, one approval", icon: "shopping-basket", order: 5,
@@ -84,15 +104,14 @@
     root.innerHTML = `
       <h1 class="page-h">Basket</h1>
       <p class="page-sub">Pick 2 to 10 coins, set one SOL amount, and buy them all with one approval in your wallet.</p>
-      <div class="grid2">
+      <div class="grid2 bk-grid">
         <div>
           <section class="card bk-hero">
-            <div class="bk-stack"><div class="bk-avs" id="bkAvs"></div><span class="muted" id="bkCount"></span></div>
+            <div class="bk-strip" id="bkBar" aria-hidden="true"></div>
             <div class="bk-amt">
               <div class="bk-amt-in"><input class="input num bk-total" id="bkTotal" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Total SOL to spend" value="${esc(st.total)}"><span class="muted">SOL</span></div>
               <div class="chips" id="bkChips">${AMOUNTS.map((a) => `<button class="chip" data-amt="${a}">${a}</button>`).join("")}</div>
             </div>
-            <div class="bk-bar" id="bkBar" aria-hidden="true"></div>
             <div class="bk-cap"><span class="muted" id="bkCap"></span><span class="muted num bk-bal" id="bkBal"></span></div>
             <div class="bk-opts">
               <div><span class="label">Split</span><div class="seg" id="bkMode"><button data-m="equal">Equal</button><button data-m="custom">Custom</button></div></div>
@@ -146,8 +165,6 @@
     const $r = (s) => $(s, root);
     function paintTop() {
       const n = st.coins.length;
-      $r("#bkAvs").innerHTML = st.coins.map((c) => B.avatar(c)).join("") + Array.from({ length: Math.max(0, 2 - n) }, () => `<span class="av bk-ph"></span>`).join("");
-      $r("#bkCount").textContent = n ? `${n} coin${n === 1 ? "" : "s"}` : "No coins yet";
       $r("#bkN").textContent = `${n} of ${L.MAX_COINS}`;
       $r("#bkMode").querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.m === st.mode); b.setAttribute("aria-pressed", b.dataset.m === st.mode); });
       $r("#bkSlip").querySelectorAll("button").forEach((b) => b.classList.toggle("on", +b.dataset.s === st.slip));
@@ -156,19 +173,33 @@
       const n = st.coins.length;
       const w = st.mode === "equal" ? st.coins.map(() => 10000 / Math.max(n, 1)) : p.weights.map((b) => b || 0);
       const used = w.reduce((a, b) => a + b, 0), scale = Math.max(used, 10000);
-      $r("#bkBar").innerHTML = n ? w.map((b, i) => `<span style="flex:${b / scale};opacity:${i % 2 ? 0.55 : 1}" title="${esc(sym(st.coins[i]))}"></span>`).join("") + (used < 10000 ? `<span class="bk-gap" style="flex:${(10000 - used) / scale}"></span>` : "") : `<span class="bk-gap" style="flex:1"></span>`;
-      $r("#bkCap").textContent = p.error ? (st.mode === "equal" ? "Equal split" : "Custom split") : st.mode === "equal" ? `${fmt.sol(p.legs[n - 1].lamports)} SOL each` : `Custom split across ${n} coins`;
+      // Display only. Labels show the shares the list shows: the exact equal shares, or what was typed.
+      const eq = n ? L.equalBps(n) : [], full = n >= L.MIN_COINS;
+      const share = (i) => !full ? "" : st.mode === "equal" ? `${L.bpsToPct(eq[i])}%` : p.weights[i] == null ? "" : `${L.bpsToPct(p.weights[i])}%`;
+      const seg = (flex, cls, lab, title) => `<span class="bk-seg ${cls}" style="flex:${flex} 1 0"${title ? ` title="${esc(title)}"` : ""}><span class="bk-lab">${lab}</span><i class="bk-fill"></i></span>`;
+      // An empty slot is a label for the search box: tapping it jumps to where coins are added.
+      const slot = (text) => `<label class="bk-seg bk-ph" for="bkQ" style="flex:1 1 0"><span class="bk-lab"><span class="bk-plus">${icon("plus")}</span>${text ? `<b>${text}</b>` : ""}</span><i class="bk-fill"></i></label>`;
+      const coin = (c, i, flex) => seg(flex, "", `${B.avatar(c)}${share(i) ? `<b>${share(i)}</b>` : ""}`, `${sym(c)} ${share(i)}`.trim());
+      const bar = $r("#bkBar");
+      bar.innerHTML = !full ? st.coins.map((c, i) => coin(c, i, 1)).join("") + Array.from({ length: L.MIN_COINS - n }, (_, i) => slot(i ? "" : n ? "Add one more" : "Add a coin")).join("")
+        : st.coins.map((c, i) => coin(c, i, w[i] / scale)).join("") + (used < 10000 ? seg((10000 - used) / scale, "bk-gap", `<b>${L.bpsToPct(10000 - used)}% left</b>`, "") : "");
+      bar.classList.toggle("bk-over", full && used > 10000);
+      const count = n ? `${n} coin${n === 1 ? "" : "s"}` : "";
+      $r("#bkCap").textContent = !p.error && st.mode === "equal" ? `${count} · ${fmt.sol(p.legs[n - 1].lamports)} SOL each` : count;
       $r("#bkBal").textContent = window.wallet.address ? (st.balance == null ? "Balance –" : `Balance ${fmt.sol(st.balance)} SOL`) : "";
       $r("#bkChips").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.amt === st.total.trim()));
       root.querySelectorAll("[data-sol]").forEach((el) => { const l = p.legs?.find((x) => x.coin.mint === el.dataset.sol); el.textContent = l ? `${fmt.sol(l.lamports)} SOL` : ""; });
       if (st.mode === "custom") {
         const sum = p.weights.reduce((a, b) => a + (b || 0), 0);
-        $r("#bkRemain").textContent = p.weights.some((b) => b == null) ? "Enter each share as a percent." : sum === 10000 ? "Shares add up to 100%." : sum < 10000 ? `${L.bpsToPct(10000 - sum)}% left to place.` : `${L.bpsToPct(sum - 10000)}% over 100%.`;
+        const bad = p.weights.some((b) => b == null);
+        $r("#bkRemain").textContent = bad ? "Enter each share as a percent." : sum === 10000 ? "Shares add up to 100%." : sum < 10000 ? `${L.bpsToPct(10000 - sum)}% left to place.` : `${L.bpsToPct(sum - 10000)}% over 100%.`;
+        $r("#bkRemain").className = `note ${bad || sum > 10000 ? "bk-amber" : sum === 10000 ? "bk-ok" : ""}`;
       } else $r("#bkRemain").textContent = "";
     }
     function paintActions(p) {
       const fe = fundsError(p), msg = p.error || fe;
-      $r("#bkMsg").innerHTML = msg ? (fe ? `<div class="notice">${icon("circle-alert")}<div>${esc(fe)}</div></div>` : `<div class="note">${esc(msg)}</div>`) : "";
+      // Under two coins the strip's empty slots already say what to do.
+      $r("#bkMsg").innerHTML = !msg || (!fe && st.coins.length < L.MIN_COINS) ? "" : fe ? `<div class="notice err">${icon("circle-alert")}<div>${esc(fe)}</div></div>` : `<div class="note">${esc(msg)}</div>`;
       $r("#bkFee").innerHTML = B.cfg.feeOn && B.cfg.feeBps ? `<div class="kv bk-fee"><span>Our fee</span><span class="num">${B.cfg.feeBps / 100}% of each buy, taken in the swap</span></div>` : "";
       if (st.running) return; // keep the busy button and its progress label
       if (B.cfg.blocked) { $r("#bkActions").innerHTML = B.blockedNotice(); return; }
@@ -197,7 +228,7 @@
           <button class="btn btn-ghost btn-sm" data-load="${i}">Load</button><button class="icon-btn" data-del="${i}" aria-label="Delete ${esc(b.name)}">${icon("trash-2")}</button></div>`).join("")}</div>`
         : `<div class="empty">Saved baskets appear here. Name this one and press Save.</div>`;
     }
-    const LABEL = { wait: ["muted", "Waiting"], ready: ["muted", "Order ready"], send: ["muted", "Buying…"], skip: ["muted", "Not sent"] };
+    const LABEL = { wait: "Waiting", ready: "Order ready", send: "Buying…", skip: "Not sent" };
     function paintOut() {
       if (!B.alive(root)) return;
       const out = $r("#bkOut");
@@ -205,26 +236,32 @@
         const warn = st.quotes.filter((l) => l.o && l.o.impact > 5);
         out.hidden = false;
         out.innerHTML = `<div class="card-h"><h3>Quotes</h3><span class="muted">${st.slip / 100}% slippage</span></div>
-          <div class="bk-q muted"><span>Coin</span><span>SOL in</span><span>Est. tokens</span><span class="bk-hide">Impact</span></div>
+          <div class="bk-q bk-qh"><span>Coin</span><span>SOL in</span><span>Est. tokens</span><span class="bk-hide">Impact</span></div>
           ${st.quotes.map((l) => `<div class="bk-q"><span class="bk-coin">${B.avatar(l.coin, "av-sm")}<b>${esc(sym(l.coin))}</b></span><span class="num">${fmt.sol(l.lamports)}</span>
-            ${l.o ? `<span class="num">${est(l.o.outAmount, l.coin.decimals)}</span><span class="num bk-hide ${l.o.impact > 5 ? "down" : ""}">${l.o.impact.toFixed(2)}%</span>` : l.error ? `<span class="down" style="grid-column:span 2">${esc(l.error)}</span>` : `<span class="muted">…</span><span class="bk-hide"></span>`}</div>`).join("")}
-          ${warn.map((l) => `<div class="notice">${icon("circle-alert")}<div>${esc(sym(l.coin))}: price impact ${l.o.impact.toFixed(2)}%. You get noticeably fewer tokens per SOL; a smaller amount helps.</div></div>`).join("")}
-          <p class="note">Quotes move with the market. Buy builds fresh orders with your wallet.</p>`;
+            ${l.o ? `<span class="num">${est(l.o.outAmount, l.coin.decimals)}</span><span class="num bk-hide ${l.o.impact > 5 ? "bk-amber" : ""}">${l.o.impact.toFixed(2)}%</span>` : l.error ? `<span class="down bk-qerr">${esc(l.error)}</span>` : `<span class="muted">…</span><span class="bk-hide"></span>`}</div>`).join("")}
+          ${warn.map((l) => `<div class="notice warn">${icon("circle-alert")}<div><b>${esc(sym(l.coin))}</b>: price impact ${l.o.impact.toFixed(2)}%. You get noticeably fewer tokens per SOL; a smaller amount helps.</div></div>`).join("")}
+          <p class="note bk-qnote">Quotes move with the market. Buy builds fresh orders with your wallet.</p>`;
       } else if (st.results) {
-        const r = st.results, ok = r.filter((l) => l.status === "ok").length, retry = r.filter((l) => l.status === "fail" || l.status === "skip");
+        const r = st.results, ok = r.filter((l) => l.status === "ok").length, unsure = r.filter((l) => l.status === "unknown").length, retry = r.filter((l) => l.status === "fail" || l.status === "skip");
+        // Once the run is over the answer comes first; while it runs, the count.
+        const v = st.running ? null : ok === r.length ? ["ok", "check", `Bought ${ok === 2 ? "both" : `all ${ok}`} coins`, ""]
+          : unsure ? ["warn", "circle-alert", `${unsure} not confirmed yet`, "They may still land. Check your wallet's activity before buying them again."]
+          : ok ? ["warn", "circle-alert", `${ok} of ${r.length} bought`, "The rest weren't bought. Nothing is retried on its own."]
+          : r.some((l) => l.status === "fail") ? ["err", "circle-alert", "Nothing was bought", "Nothing is retried on its own."]
+          : ["", "info", "Nothing was sent", "Press Buy basket when you're ready."];
         out.hidden = false;
-        out.innerHTML = `<div class="card-h"><h3>Your buys</h3><span class="muted num">${ok} of ${r.length} bought</span></div>
-          ${r.map((l) => `<div class="bk-res"><span class="bk-coin">${B.avatar(l.coin, "av-sm")}<b>${esc(sym(l.coin))}</b><span class="num muted">${fmt.sol(l.lamports)} SOL</span></span><span>${status(l)}</span></div>`).join("")}
-          ${!st.running && retry.length && !B.cfg.blocked ? `<div class="bk-foot"><span class="note">${retry.length} not bought. Nothing is retried on its own.</span><button class="btn btn-ghost btn-sm" id="bkRetry">${icon("refresh-cw")}Retry failed legs</button></div>` : ""}`;
+        out.innerHTML = (v ? `<div class="verdict ${v[0]}">${icon(v[1])}<div><h3>${v[2]}</h3>${v[3] ? `<p>${v[3]}</p>` : ""}</div></div>` : `<div class="card-h"><h3>Your buys</h3><span class="muted num">${ok} of ${r.length} bought</span></div>`)
+          + r.map((l) => `<div class="bk-res"><span class="bk-coin">${B.avatar(l.coin, "av-sm")}<b>${esc(sym(l.coin))}</b><span class="num muted">${fmt.sol(l.lamports)} SOL</span></span><span>${status(l)}</span></div>`).join("")
+          + (!st.running && retry.length && !B.cfg.blocked ? `<div class="bk-foot"><button class="btn btn-ghost btn-sm" id="bkRetry">${icon("refresh-cw")}Retry ${retry.length} ${retry.length === 1 ? "coin" : "coins"}</button></div>` : "");
         const rb = $r("#bkRetry"); if (rb) rb.onclick = () => run(retry, $r("#bkBuy"));
       } else { out.hidden = true; out.innerHTML = ""; }
     }
     function status(l) {
       const link = l.sig ? ` <a href="${esc(B.solscan(l.sig))}" target="_blank" rel="noopener">Solscan</a>` : "";
-      if (l.status === "ok") return `<span class="up">Bought</span> <span class="muted">est. ${est(l.o.outAmount, l.coin.decimals)}</span>${link}`;
-      if (l.status === "fail") return `<span class="down">Failed:</span> <span class="muted">${esc(l.error)}</span>`;
-      if (l.status === "unknown") return `<span class="down">Not confirmed.</span> <span class="muted">Check your wallet before buying this one again.</span>${link}`;
-      const [c, t] = LABEL[l.status] || LABEL.wait; return `<span class="${c}">${t}</span>`;
+      if (l.status === "ok") return `<span class="tag ok">Bought</span><span class="muted">est. ${est(l.o.outAmount, l.coin.decimals)}</span>${link}`;
+      if (l.status === "fail") return `<span class="tag err">Failed</span><span class="muted">${esc(l.error)}</span>`;
+      if (l.status === "unknown") return `<span class="tag warn">Not confirmed</span><span class="muted">May still land.</span>${link}`;
+      return `<span class="tag">${LABEL[l.status] || LABEL.wait}</span>`;
     }
     // raw token units → "1,234.56" or "12.3M", truncated (never rounded up)
     function est(raw, dec) {

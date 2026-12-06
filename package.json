@@ -1,16 +1,17 @@
 {
-  "name": "edgekit",
+  "name": "basket",
   "version": "0.1.0",
-  "license": "MIT",
+  "private": true,
   "type": "module",
-  "description": "Every Solana tool in one place. Cloudflare Worker, non-custodial: your wallet signs everything.",
+  "description": "Every pump.fun tool in one place, plus basket buy. Cloudflare Worker, non-custodial.",
   "scripts": {
     "dev": "wrangler dev --port 5262",
     "icons": "node scripts/icons.mjs",
     "test": "node --test test/",
     "check": "node --check src/index.js && node scripts/check-public.mjs",
     "gate": "npm run check && npm test && wrangler deploy --dry-run --outdir dist",
-    "deploy": "npm run gate && wrangler deploy"
+    "deploy:preview": "npm run gate && wrangler deploy",
+    "rings": "esbuild web/rings.js --bundle --format=iife --global-name=Rings --platform=browser --target=es2022 --minify --legal-comments=none --outfile=public/lib/rings.js"
   },
   "dependencies": {
     "@meteora-ag/cp-amm-sdk": "^1.5.1",
@@ -21,6 +22,9 @@
     "@solana/web3.js": "^1.98.0"
   },
   "devDependencies": {
+    "@heliuslabs/spr": "0.9.0-alpha",
+    "@solana/kit": "8.6.0",
+    "esbuild": "^0.28.2",
     "lucide-static": "^0.555.0",
     "wrangler": "^4.0.0"
   }

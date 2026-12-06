@@ -4,15 +4,15 @@
   const toB64 = (bytes) => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
   const fromB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   const wallets = [];
-  const registry = { register: (...ws) => { for (const w of ws) if (!wallets.includes(w)) wallets.push(w); refreshListeners(); return () => {}; } };
-  window.addEventListener("wallet-standard:register-wallet", (e) => { try { e.detail(registry); } catch {} });
-  try { window.dispatchEvent(new CustomEvent("wallet-standard:app-ready", { detail: registry })); } catch {}
-
+  // Declared before app-ready: a wallet may register (and refresh listeners) during that dispatch.
   const solana = () => wallets.filter((w) => w.features?.["solana:signTransaction"] && w.features?.["standard:connect"]);
   let current = null, account = null;
   const listeners = new Set();
   function refreshListeners() { for (const f of listeners) try { f(state()); } catch {} }
   const state = () => ({ address: account?.address || null, name: current?.name || null, available: solana().map((w) => ({ name: w.name, icon: w.icon })) });
+  const registry = { register: (...ws) => { for (const w of ws) if (!wallets.includes(w)) wallets.push(w); refreshListeners(); return () => {}; } };
+  window.addEventListener("wallet-standard:register-wallet", (e) => { try { e.detail(registry); } catch {} });
+  try { window.dispatchEvent(new CustomEvent("wallet-standard:app-ready", { detail: registry })); } catch {}
 
   async function connect(name) {
     const list = solana();
@@ -45,9 +45,8 @@
 
   // Signs one or more base64 transactions in a single wallet prompt where the wallet supports it.
   // Returns base64 signed transactions in the same order.
-  async function signAll(b64s) {
+  async function signAll(b64s, chain = "solana:mainnet") {
     if (!current || !account) throw new Error("Connect your wallet first.");
-    const chain = "solana:mainnet";
     const f = current.features["solana:signTransaction"];
     const inputs = b64s.map((b) => ({ account, chain, transaction: fromB64(b) }));
     let outs;

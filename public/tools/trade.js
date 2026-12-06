@@ -30,19 +30,37 @@
   document.head.insertAdjacentHTML("beforeend", `<style>
     .tr-box .seg{margin-bottom:14px}
     .tr-lh{display:flex;justify-content:space-between;gap:8px}
-    .tr-box .chips{margin-top:8px}
+    .tr-box .field .chips{margin-top:8px}
+    .tr-box .chip{min-width:32px}
     .tr-pick{width:100%;text-align:left}
     .tr-coin{margin:-8px -8px 10px}
-    .tr-quote{margin:-4px 0 14px}
+    .tr-slip{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;margin:0 0 16px}
+    .tr-quote{margin:0 0 14px}
+    .tr-quote:empty{display:none}
     .tr-quote .notice{margin-top:8px}
-    .tr-total{font-size:28px;line-height:1.2}
+    .tr-get{padding:12px 0 8px;border-top:1px solid var(--line)}
+    .tr-out{margin-top:2px;font:600 22px/1.3 var(--mono);letter-spacing:-.02em;overflow-wrap:anywhere}
+    .tr-out .muted{font-size:15px;font-weight:500;letter-spacing:0}
+    .tr-quote .skel{display:inline-block;vertical-align:middle;height:14px;width:88px}
+    .tr-get .skel{height:24px;width:160px}
+    .tr-amber{color:var(--amber)}
     .tr-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
     .tr-pad{width:16px;flex:none}
-    .tr-res .kv>span:last-child{text-align:right;min-width:0;overflow-wrap:anywhere}
     .tr-res{margin-bottom:14px}
+    .tr-unpriced{margin-top:6px}
+    .tr-res .verdict{margin-bottom:8px}
+    .tr-res .verdict>div{min-width:0;overflow-wrap:anywhere}
+    .tr-res .verdict .icon-btn{margin:-6px -6px 0 auto;flex:none}
+    .tr-res .kv>span:last-child{text-align:right;min-width:0;overflow-wrap:anywhere}
+    .tr-res .tag{margin-right:4px}
+    .tr-res a{text-decoration:underline;text-underline-offset:2px}
+    /* a 32px hit area around the 16px box: on a phone a near miss would open the coin page instead */
+    .check.tr-chk input{width:32px;height:32px;margin:-8px;border:8px solid transparent;border-radius:12px;background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--line2)}
+    .check.tr-chk input:checked{border-color:transparent;background:var(--text) padding-box;box-shadow:none}
+    .check.tr-chk input:focus-visible{outline:3px solid var(--ring);outline-offset:-7px}
   </style>`);
 
-  const notice = (text) => `<div class="notice">${icon("circle-alert")}<div>${esc(text)}</div></div>`;
+  const notice = (text, kind = "err") => `<div class="notice ${kind}">${icon("circle-alert")}<div>${esc(text)}</div></div>`;
   const kv = (l, r, cls = "num") => `<div class="kv"><span>${l}</span><span class="${cls}">${r}</span></div>`;
 
   // Keyless Jupiter /order allows 0.5 requests a second: run order calls one at a time, 2.1 s apart.
@@ -79,7 +97,7 @@
         <div class="field"><label class="tr-lh" for="trAmt"><span data-unit></span><span class="num" data-bal></span></label>
           <input class="input num" id="trAmt" inputmode="decimal" autocomplete="off" placeholder="0.00">
           <div class="chips" data-chips></div></div>
-        <div class="field"><label>Slippage</label><div class="chips">${SLIPS.map(([l, v]) => `<button class="chip" data-slip="${v ?? ""}">${l}</button>`).join("")}</div></div>
+        <div class="tr-slip"><span class="label">Slippage</span><div class="chips">${SLIPS.map(([l, v]) => `<button class="chip" data-slip="${v ?? ""}">${l}</button>`).join("")}</div></div>
         <div class="tr-quote" data-quote></div>
         <div data-act></div>
       </div></div>`;
@@ -124,13 +142,16 @@
       if (over(raw)) return (q.innerHTML = notice("That's more than your wallet holds."));
       if (s.qErr) return (q.innerHTML = notice(s.qErr));
       const o = s.quote;
-      if (!o) return (q.innerHTML = kv("You get", `<span class="dim">Getting a quote…</span>`));
+      // The answer first, then the detail. While quoting, the same rows hold skeletons so nothing jumps.
+      const get = (out, rows) => `<div class="tr-get"><span class="label">You get</span><div class="tr-out num">${out}</div></div>${rows}`;
+      const sk = `<span class="skel"></span>`;
+      if (!o) return (q.innerHTML = get(sk, kv("Minimum received", sk, "") + kv("Price impact", sk, "") + kv("Route", sk, "")));
       const outDec = s.side === "buy" ? (held()?.decimals ?? s.coin?.decimals) : 9, outSym = s.side === "buy" ? sym() : "SOL";
-      q.innerHTML = kv("You get", `${M.units(o.outAmount, outDec)} ${esc(outSym)}`)
-        + kv("Minimum received", esc(M.minReceived(o.otherAmountThreshold, outDec, outSym)))
-        + kv("Price impact", `<span class="${o.impact > 5 ? "down" : ""}">${o.impact < 0.01 ? "<0.01" : o.impact.toFixed(2)}%</span>`)
+      q.innerHTML = get(`${M.units(o.outAmount, outDec, Math.min(outDec, 6))} <span class="muted">${esc(outSym)}</span>`,
+        kv("Minimum received", esc(M.minReceived(o.otherAmountThreshold, outDec, outSym)))
+        + kv("Price impact", `<span class="${o.impact > 5 ? "tr-amber" : ""}">${o.impact < 0.01 ? "&lt;0.01" : o.impact.toFixed(2)}%</span>`)
         + kv("Route", esc(o.route?.length ? o.route.join(", ") : o.router || "Jupiter"))
-        + (B.cfg.feeOn && o.ourFeeBps > 0 ? kv("Fee", `${o.ourFeeBps / 100}%`) : "")
+        + (B.cfg.feeOn && o.ourFeeBps > 0 ? kv("Fee", `${o.ourFeeBps / 100}%`) : ""))
         + (o.problem ? notice(o.problem) : "");
     }
     function paintAct() {
@@ -304,16 +325,16 @@
         for (const m of [...selected]) if (!rows.some((r) => r.mint === m && r.sellable)) selected.delete(m);
 
         const row = (r) => `<div class="row" data-mint="${esc(r.mint)}">
-          ${r.sellable && !blocked ? `<span class="check"><input type="checkbox" data-sel="${esc(r.mint)}" aria-label="Select ${esc(r.name)}" ${selected.has(r.mint) ? "checked" : ""}></span>` : `<span class="tr-pad"></span>`}
+          ${r.sellable && !blocked ? `<span class="check tr-chk"><input type="checkbox" data-sel="${esc(r.mint)}" aria-label="Select ${esc(r.name)}" ${selected.has(r.mint) ? "checked" : ""}></span>` : `<span class="tr-pad"></span>`}
           ${avatar(r.meta)}<div class="row-main"><div class="row-name">${esc(r.name)}</div><div class="row-sub num">${M.units(r.raw, r.decimals)} ${esc(r.meta?.symbol || "")}</div></div>
           <div class="row-r"><span class="num">${r.usd == null ? "–" : fmt.usd(r.usd)}</span></div>
-          ${r.frozen ? `<span class="row-act dim">Frozen</span>` : r.sellable && !blocked ? `<a class="btn btn-ghost btn-sm row-act" href="#/swap/${esc(r.mint)}/sell">Sell</a>` : ""}</div>`;
+          ${r.frozen ? `<span class="row-act tag warn" title="The coin's issuer froze this account, so it can't be sold">Frozen</span>` : r.sellable && !blocked ? `<a class="btn btn-ghost btn-sm row-act" href="#/swap/${esc(r.mint)}/sell">Sell</a>` : ""}</div>`;
         box.innerHTML = `
           <div class="card"><div class="card-h"><h2>Total value</h2><button class="btn btn-ghost btn-sm" data-reload>${icon("refresh-cw")}Refresh</button></div>
-            <div class="tr-total num">${total > 0 ? fmt.usd(total) : "$0"}</div>
-            ${unpriced ? `<p class="note">${unpriced} ${unpriced === 1 ? "coin has" : "coins have"} no price yet and ${unpriced === 1 ? "isn't" : "aren't"} counted.</p>` : ""}</div>
+            <div class="big">${total > 0 ? fmt.usd(total) : "$0"}</div>
+            ${unpriced ? `<p class="note tr-unpriced">${unpriced} ${unpriced === 1 ? "coin has" : "coins have"} no price yet and ${unpriced === 1 ? "isn't" : "aren't"} counted.</p>` : ""}</div>
           <div class="card">
-            <div class="tr-bar"><span class="muted">${rows.length} ${rows.length === 1 ? "coin" : "coins"}</span>${blocked ? "" : `<button class="btn btn-sm" data-sellsel disabled>Sell selected</button>`}</div>
+            ${rows.length ? `<div class="tr-bar"><span class="muted">${rows.length} ${rows.length === 1 ? "coin" : "coins"}</span>${blocked ? "" : `<button class="btn btn-sm" data-sellsel disabled>Sell selected</button>`}</div>` : ""}
             ${blocked ? B.blockedNotice() : ""}
             <div class="rows">
               <div class="row"><span class="tr-pad"></span>${avatar(metas.get(SOL))}<div class="row-main"><div class="row-name">SOL</div><div class="row-sub num">${fmt.sol(sol)} SOL</div></div><div class="row-r"><span class="num">${solUsd == null ? "–" : fmt.usd(solUsd)}</span></div></div>
@@ -371,11 +392,17 @@
 
       function showResults(done, failed) {
         if (!alive(root)) return;
-        const view = (d) => (d.sig ? ` <a href="${esc(B.solscan(d.sig))}" target="_blank" rel="noopener">View</a>` : "");
-        const line = (d) => kv(esc(d.r.name), d.sig && !d.error ? `<span class="up">Sold</span>${view(d)}`
-          : d.unknown ? `<span class="down">Not confirmed.</span> <span class="muted">Check your wallet before selling this one again.</span>${view(d)}`
-          : `<span class="down">Failed</span> <span class="muted">${esc(d.error)}</span>${view(d)}`, "");
-        resEl.innerHTML = `<div class="card tr-res"><div class="card-h"><h2>Last sale</h2><button class="btn btn-ghost btn-sm" data-close>${icon("x")}Close</button></div>${[...done, ...failed].map(line).join("")}</div>`;
+        // The answer first (what sold, what needs a look), then one line per coin.
+        const all = [...done, ...failed], sold = done.filter((d) => d.sig && !d.error).length, unsure = done.filter((d) => d.unknown).length;
+        const v = sold === all.length ? ["ok", "check", sold === 1 ? `Sold ${all[0].r.name}` : `Sold all ${sold} coins`, ""]
+          : unsure ? ["warn", "circle-alert", `${unsure} not confirmed yet`, "They may still land. Check your wallet before selling them again."]
+          : sold ? ["warn", "circle-alert", `Sold ${sold} of ${all.length}`, ""]
+          : ["err", "circle-alert", "Nothing was sold", ""];
+        const view = (d) => (d.sig ? ` <a href="${esc(B.solscan(d.sig))}" target="_blank" rel="noopener">Solscan</a>` : "");
+        const line = (d) => kv(esc(d.r.name), d.sig && !d.error ? `<span class="tag ok">Sold</span>${view(d)}`
+          : d.unknown ? `<span class="tag warn">Not confirmed</span>${view(d)}`
+          : `<span class="tag err">Failed</span><span class="muted">${esc(d.error)}</span>${view(d)}`, "");
+        resEl.innerHTML = `<div class="card tr-res"><div class="verdict ${v[0]}">${icon(v[1])}<div><h3>${esc(v[2])}</h3>${v[3] ? `<p>${v[3]}</p>` : ""}</div><button class="icon-btn" data-close aria-label="Close">${icon("x")}</button></div>${all.map(line).join("")}</div>`;
         $("[data-close]", resEl).onclick = () => (resEl.innerHTML = "");
       }
 

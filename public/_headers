@@ -1,0 +1,5 @@
+# Static assets only. /api/*, /m/*, /s/* and /p/* are answered by the Worker (run_worker_first), so these headers
+# never reach user sites or their previews (which the Site tool frames).
+/*
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Frame-Options: DENY

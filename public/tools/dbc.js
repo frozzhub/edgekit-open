@@ -20,38 +20,11 @@
     document.head.append(s);
   }));
 
-  if (!document.getElementById("db-css")) {
-    const st = document.createElement("style");
-    st.id = "db-css";
-    st.textContent = `
-.db-top{display:grid;grid-template-columns:128px minmax(0,1fr);gap:16px;margin-bottom:14px}
-.db-drop{position:relative;width:128px;height:128px;border-radius:var(--r);border:1px dashed var(--line2);background:var(--panel2);display:grid;place-items:center;text-align:center;cursor:pointer;overflow:hidden;color:var(--muted);font-size:12px;padding:8px}
-.db-drop:focus-within,.db-drop.over{border-color:var(--accent)}
-.db-drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
-.db-drop img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.db-drop .i{display:block;margin:0 auto 6px}
-.db-names{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:10px}
-.db-count{float:right}
-.db-unit{position:relative;flex:1;min-width:0}
-.db-unit span{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:13px;pointer-events:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.db-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 10px}
-.db-grid .wide{grid-column:1/-1}
-.db-h{font-size:13px;font-weight:600;margin:16px 0 8px}
-.db-h:first-child{margin-top:4px}
-.db-adv{margin-top:12px}
-.db-q{display:inline-flex;align-items:center;gap:6px;padding-left:6px;max-width:100%}
-.db-q .av{width:16px;height:16px;border-radius:4px}
-.db-q b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.db-coin{display:inline-flex;align-items:center;gap:6px;min-width:0}
-.db-coin .av{width:18px;height:18px;border-radius:5px}
-.db-set .kv span:last-child{text-align:right;min-width:0;overflow-wrap:anywhere}
-.db-done{display:flex;gap:14px;align-items:center;margin-bottom:14px}
-.db-done img{width:56px;height:56px;border-radius:var(--r-sm);object-fit:cover;flex:none}
-.db-big{font-size:28px;font-weight:600;margin:4px 0 2px}
-select.input{appearance:auto}
-@media (max-width:520px){.db-top{grid-template-columns:1fr}.db-drop{width:100%;height:auto;aspect-ratio:1/1;max-width:200px}.db-names{grid-template-columns:minmax(0,1fr) 96px}.db-grid{grid-template-columns:minmax(0,1fr)}}`;
-    document.head.append(st);
-  }
+  // No styles of its own: the form, review, done and claim pieces use the shared ln-* classes from tools/launch.js.
+  const costBlock = (label, lamports) => `<div class="ln-cost"><span class="label">${label}</span><div class="big">${lamports ? `${fmt.sol(lamports, 6)} SOL` : "–"}</div></div>`;
+  const perm = (what) => `<div class="notice warn">${icon("circle-alert")}<div><b>Launching is permanent.</b> ${what}</div></div>`;
+  const fine = (text) => `<details class="ln-fine"><summary>About these fees${icon("chevron-down")}</summary><p>${text}</p></details>`;
+  const why = (t) => esc(String(t ?? "").replace(/\.$/, "")); // an error message inside brackets loses its own full stop
 
   async function upload(file) {
     const fd = new FormData(); fd.append("file", file);
@@ -65,7 +38,7 @@ select.input{appearance:auto}
   const toUi = (raw, p) => (BigInt(raw) * mult(p)) / ONE, fromUi = (ui, p) => (BigInt(ui) * ONE) / mult(p);
   const amt = (raw, p, dp = Math.min(p.decimals, 6)) => fmt.units(toUi(raw, p).toString(), p.decimals, dp);
   const exact = (raw, p) => fmt.units(toUi(raw, p).toString(), p.decimals, p.decimals);
-  const coinTag = (c) => `<span class="db-coin">${B.avatar(c)}<span>${esc(c.symbol)}</span></span>`;
+  const coinTag = (c) => `<span class="ln-kv-coin">${c.icon ? B.avatar(c) : ""}<span>${esc(c.symbol)}</span></span>`;
   const pctOf = (tokens, supply) => { try { return (Number((BigInt(tokens) * 10000n) / BigInt(supply)) / 100).toFixed(2) + "%"; } catch { return ""; } };
   const tok = (raw, decimals) => fmt.units(raw, decimals, 0);
   // "1.25" % -> 125 bps; up to 2 decimals; 0 allowed. null if not a plain percent.
@@ -91,7 +64,7 @@ select.input{appearance:auto}
     const feeLine = f.endBps == null || f.endBps === f.startBps || !f.periods ? pctTxt(f.startBps) : `${pctTxt(f.startBps)} falling to ${pctTxt(f.endBps)} (${f.mode === 1 ? "exponential" : "linear"}, ${f.periods} steps of ${f.periodLength} ${step})`;
     const row = (k, val) => `<div class="kv"><span>${k}</span><span>${val}</span></div>`;
     const left = BigInt(d.leftover || "0"), leftTo = d.leftoverReceiver === w ? "you" : `<span class="mono">${esc(fmt.short(d.leftoverReceiver || ""))}</span>`;
-    return `<div class="db-set">
+    return `<div>
       ${own ? "" : `<div class="kv"><span>Partner</span>${B.copyBtn(d.partner)}</div>`}
       ${left > 0n && d.leftoverReceiver ? row("Leftover at graduation", `<span class="${d.leftoverReceiver === w ? "" : "down"}"><span class="num">${pctOf(left, d.supply)}</span> of supply to ${leftTo} (<span class="num">${tok(d.leftover, d.decimals)}</span> tokens)</span>`) : ""}
       ${row("Paired with", coinTag(q))}
@@ -113,26 +86,29 @@ select.input{appearance:auto}
     </div>`;
   }
 
-  // The launch confirm: every setting plus the dev buy, its fee and the cost. sm = the build's summary.
-  function confirmBody(sm, two) {
+  // The launch confirm: the cost, every setting, the dev buy and its fee. sm = the build's summary. With `refused`
+  // (the server's reason this config won't be launched on) it leads with that instead of the cost.
+  function confirmBody(sm, two, refused = "") {
     const q = sm.quote, d = sm.settings, buy = sm.devBuyAmount !== "0", fee = BigInt(sm.devBuyFee || "0");
     // Fee share of what the buy spends: in the pair token against the buy, in the coin against the coins it bought.
     const feePct = !buy || fee === 0n ? 0n : sm.devBuyFeeInQuote ? (fee * 10_000n) / BigInt(sm.devBuyAmount) : (fee * 10_000n) / (fee + BigInt(sm.tokens));
     const high = feePct > 500n;
-    return `<div class="kv"><span>Coin</span><span>${esc(sm.name)} <span class="mono">${esc(sm.symbol)}</span></span></div>
+    return `<div class="ln-review">
+      ${refused ? `<div class="notice err">${icon("circle-alert")}<div>${esc(refused)} Nothing was signed.</div></div>` : costBlock(q.mint === SOL.mint && !two ? "Leaves your wallet (test run)" : "SOL for the launch (test run)", sm.costLamports)}
+      <div class="kv"><span>Coin</span><span>${esc(sm.name)} <span class="mono">${esc(sm.symbol)}</span></span></div>
       <div class="kv"><span>${sm.mode === "own" ? "Your config" : "Config"}</span>${B.copyBtn(sm.config)}</div>
       ${q.mint !== SOL.mint && q.mint !== USDC.mint ? `<div class="kv"><span>Pair address</span>${B.copyBtn(q.mint)}</div><div class="note">Check this is the token you meant: any token can copy a name and icon.</div>` : ""}
       ${q.scaleNext ? `<div class="note">Wallets count ${esc(q.symbol)} with a multiplier that changes on ${esc(new Date(q.scaleNext.at * 1000).toLocaleString())}. Amounts here use today's.</div>` : ""}
       ${settingsHtml(d, q)}
       ${sm.mode === "own" ? `<div class="note">On your own config your wallet is both the partner and the creator, so the 80% of trading fees left after Meteora's cut comes to you.</div>` : ""}
       <div class="sep"></div>
-      <div class="kv"><span>Dev buy</span><span class="num">${buy ? `${esc(exact(sm.devBuyAmount, q))} ${esc(q.symbol)}` : "None"}</span></div>
+      <div class="kv"><span>Dev buy</span>${buy ? `<span class="num">${esc(exact(sm.devBuyAmount, q))} ${esc(q.symbol)}</span>` : "<span>None</span>"}</div>
       ${buy ? `<div class="kv"><span>You get</span><span class="num">about ${tok(sm.tokens, d.decimals)} (${pctOf(sm.tokens, d.supply)}), at least ${tok(sm.minTokens, d.decimals)}</span></div>
       <div class="kv"><span>Fee on your dev buy</span><span class="num ${high ? "down" : ""}">${sm.devBuyFeeInQuote ? `${esc(amt(String(fee), q))} ${esc(q.symbol)}` : `${tok(String(fee), d.decimals)} ${esc(sm.symbol)}`} (${pctTxt(Number(feePct))})</span></div>
-      ${high ? `<div class="note down">Most of a buy this early goes to fees. Wait until the fee drops, or buy less.</div>` : ""}` : ""}
-      <div class="kv"><span>${q.mint === SOL.mint && !two ? "Leaves your wallet (test run)" : "SOL for the launch (test run)"}</span><span class="num">${sm.costLamports ? fmt.sol(sm.costLamports, 6) + " SOL" : "–"}</span></div>
+      ${high ? `<div class="notice err">${icon("circle-alert")}<div>Most of a buy this early goes to fees. Wait until the fee drops, or buy less.</div></div>` : ""}` : ""}
       ${two ? `<div class="note">This launch is two transactions: your config first, then the coin's pool${buy ? " with your dev buy in the same transaction" : ""}. We test-run the second once the first lands.</div>` : ""}
-      <div class="note" style="margin-top:8px"><b>Launching is permanent.</b> None of these settings, the name, ticker or image can be changed.</div>`;
+      ${refused ? "" : perm("None of these settings, the name, ticker or image can be changed.")}
+    </div>`;
   }
 
   // Advanced fields for "my own curve": [id, label, type, default, extra]. Types: num (text), sel (options), chk.
@@ -192,9 +168,9 @@ select.input{appearance:auto}
   const advHtml = () => {
     let out = "", open = false;
     for (const [id, label, type, def, opts, cls, when] of ADV) {
-      if (id === "h") { if (open) out += "</div>"; out += `<div class="db-h">${esc(label)}</div><div class="db-grid">`; open = true; continue; }
+      if (id === "h") { if (open) out += "</div>"; out += `<h3 class="ln-h">${esc(label)}</h3><div class="ln-two">`; open = true; continue; }
       const w = when ? ` data-when="${when.join(" ")}"` : "", c = cls ? ` ${cls}` : "";
-      if (type === "chk") { out += `<label class="check field${c}"${w}><input type="checkbox" id="db_${id}"${def ? " checked" : ""}><span>${esc(label)}</span></label>`; continue; }
+      if (type === "chk") { out += `<label class="check${c}"${w}><input type="checkbox" id="db_${id}"${def ? " checked" : ""}><span>${esc(label)}</span></label>`; continue; }
       if (type === "sel") { const o = Array.isArray(opts) ? opts.map((t, i) => [String(i), t]) : Object.entries(opts); out += `<div class="field${c}"${w}><label for="db_${id}">${esc(label)}</label><select class="input" id="db_${id}">${o.map(([v, t]) => `<option value="${esc(v)}"${v === def ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`; continue; }
       out += `<div class="field${c}"${w}><label for="db_${id}">${esc(label)}</label><input class="input num" id="db_${id}" value="${esc(def)}" autocomplete="off" spellcheck="false"></div>`;
     }
@@ -211,59 +187,59 @@ select.input{appearance:auto}
         <p class="page-sub">Launch a coin on Meteora's Dynamic Bonding Curve from your own wallet. You sign everything.</p>
         <div class="tool-narrow">
           <div id="dbNo" hidden></div>
-          <form class="card" id="dbForm" novalidate>
-            <div class="db-top">
-              <label class="db-drop" id="dbDrop"><input type="file" id="dbFile" accept="${TYPES.join(",")}" aria-label="Coin image"><div id="dbDropTxt">${icon("image-plus")}Drop an image or choose one</div></label>
+          <form class="card ln-form" id="dbForm" novalidate>
+            <div class="ln-top">
+              <label class="ln-drop" id="dbDrop"><input type="file" id="dbFile" accept="${TYPES.join(",")}" aria-label="Coin image"><div id="dbDropTxt">${icon("image-plus")}Add image</div></label>
               <div>
-                <div class="db-names">
+                <div class="ln-names">
                   <div class="field"><label for="dbName">Name</label><input class="input" id="dbName" maxlength="32" autocomplete="off" placeholder="Coin name"></div>
                   <div class="field"><label for="dbSym">Ticker</label><input class="input mono" id="dbSym" maxlength="10" autocomplete="off" placeholder="TICKER"></div>
                 </div>
-                <p class="note" style="margin:0">PNG, JPG, WebP or GIF, up to 2 MB. Square works best.</p>
+                <div class="note">PNG, JPG, WebP or GIF, up to 2 MB. Square works best.</div>
               </div>
             </div>
-            <div class="field"><label for="dbDesc">Description <span class="db-count dim num" id="dbCount">0/500</span></label><textarea class="input" id="dbDesc" maxlength="500" placeholder="What's the coin about? (optional)"></textarea></div>
+            <div class="field"><label for="dbDesc">Description (optional) <span class="ln-count dim num" id="dbCount"></span></label><textarea class="input" id="dbDesc" maxlength="500" placeholder="What's the coin about?"></textarea></div>
             <button type="button" class="btn btn-ghost btn-sm" id="dbLinksBtn">${icon("link")}Add links</button>
-            <div id="dbLinks" hidden style="margin-top:6px">
+            <div id="dbLinks" hidden class="ln-links">
               <div class="field"><label for="dbX">X</label><input class="input" id="dbX" inputmode="url" placeholder="https://x.com/…" autocomplete="off"></div>
               <div class="field"><label for="dbTg">Telegram</label><input class="input" id="dbTg" inputmode="url" placeholder="https://t.me/…" autocomplete="off"></div>
               <div class="field"><label for="dbWeb">Website</label><input class="input" id="dbWeb" inputmode="url" placeholder="https://…" autocomplete="off"></div>
             </div>
             <div class="sep"></div>
             <div class="field">
-              <label>Curve</label>
-              <div class="seg full" id="dbMode"><button type="button" data-v="own" class="on">My own curve</button><button type="button" data-v="config">Existing config</button></div>
+              <label id="dbModeL">Curve</label>
+              <div class="seg full" id="dbMode" role="group" aria-labelledby="dbModeL"><button type="button" data-v="own" class="on">My own curve</button><button type="button" data-v="config">Existing config</button></div>
             </div>
             <div id="dbOwn">
               <div class="field">
                 <label for="dbPairQ">Pair with</label>
                 <div class="chips" id="dbPairs"></div>
-                <input class="input mono" id="dbPairQ" placeholder="Or paste a token address" autocomplete="off" spellcheck="false" style="margin-top:8px">
+                <input class="input mono" id="dbPairQ" placeholder="Or paste a token address" autocomplete="off" spellcheck="false" aria-label="Pair token address">
                 <div class="note" id="dbPairNote">Your coin trades against SOL.</div>
               </div>
-              <div class="db-grid">
-                <div class="field"><label for="dbStart">Starting market cap</label><div class="db-unit"><input class="input num" id="dbStart" inputmode="decimal" value="30" autocomplete="off"><span class="dbU">SOL</span></div></div>
-                <div class="field"><label for="dbEnd">Graduation market cap</label><div class="db-unit"><input class="input num" id="dbEnd" inputmode="decimal" value="400" autocomplete="off"><span class="dbU">SOL</span></div></div>
+              <div class="ln-two">
+                <div class="field"><label for="dbStart">Starting market cap</label><div class="ln-unit"><input class="input num" id="dbStart" inputmode="decimal" value="30" autocomplete="off"><span class="dbU">SOL</span></div></div>
+                <div class="field"><label for="dbEnd">Graduation market cap</label><div class="ln-unit"><input class="input num" id="dbEnd" inputmode="decimal" value="400" autocomplete="off"><span class="dbU">SOL</span></div></div>
               </div>
-              <button type="button" class="btn btn-ghost btn-sm" id="dbAdvBtn">${icon("sliders-horizontal")}Advanced</button>
-              <div id="dbAdv" class="db-adv" hidden>${advHtml()}</div>
-              <div class="note" id="dbPreview" style="margin-top:10px"></div>
+              <div class="ln-preview" id="dbPreview"></div>
+              <button type="button" class="ln-fold" id="dbAdvBtn" aria-expanded="false" aria-controls="dbAdv">${icon("sliders-horizontal")}<span>Advanced</span><span class="ln-fold-sub">Supply, curve shape, fees, graduation, LP, vesting</span>${icon("chevron-down")}</button>
+              <div id="dbAdv" class="ln-adv-body" hidden><div class="note">These settings are used while this section is open. Close it to launch with the defaults.</div>${advHtml()}</div>
             </div>
             <div id="dbCfg" hidden>
               <div class="field"><label for="dbCfgAddr">Config address</label><input class="input mono" id="dbCfgAddr" placeholder="Paste a Meteora DBC config address" autocomplete="off" spellcheck="false"><div class="note" id="dbCfgNote">A launchpad's config sets the curve, fees and graduation for every coin made on it.</div></div>
-              <div id="dbCfgSet"></div>
+              <div class="ln-preview" id="dbCfgSet"></div>
             </div>
             <div class="sep"></div>
             <div class="field">
-              <label for="dbBuy">Dev buy (optional) <span class="db-count dim num" id="dbBal"></span></label>
-              <div class="db-unit"><input class="input num" id="dbBuy" inputmode="decimal" placeholder="0" autocomplete="off"><span class="dbU" id="dbBuyU">SOL</span></div>
+              <label for="dbBuy">Dev buy (optional) <span class="ln-count dim num" id="dbBal"></span></label>
+              <div class="ln-unit"><input class="input num" id="dbBuy" inputmode="decimal" placeholder="0" autocomplete="off"><span class="dbU" id="dbBuyU">SOL</span></div>
               <div class="note" id="dbQuote">Buy your own coin first, in the same transaction as the pool.</div>
             </div>
-            <div class="field"><label>Dev buy slippage</label><div class="seg" id="dbSlip">${[50, 100, 300, 500].map((v) => `<button type="button" data-v="${v}" class="${v === 100 ? "on" : ""}">${v / 100}%</button>`).join("")}</div></div>
+            <div class="field"><label id="dbSlipL">Dev buy slippage</label><div class="seg" id="dbSlip" role="group" aria-labelledby="dbSlipL">${[50, 100, 300, 500].map((v) => `<button type="button" data-v="${v}" class="${v === 100 ? "on" : ""}">${v / 100}%</button>`).join("")}</div></div>
             <div class="sep"></div>
-            <div id="dbWait" hidden></div>
+            <div id="dbWait" class="field" hidden></div>
             <div id="dbAct"></div>
-            <p class="note" style="margin:10px 0 0">You'll see every setting and the cost from a test run before you sign. Launching is permanent.</p>
+            <p class="note ln-after">You'll see the exact cost from a test run before you sign. Launching is permanent.</p>
           </form>
         </div>`;
       const f = $("#dbForm", root);
@@ -279,7 +255,7 @@ select.input{appearance:auto}
       drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
       drop.ondragleave = () => drop.classList.remove("over");
       drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); setFile(e.dataTransfer.files[0]); };
-      $("#dbDesc", root).oninput = (e) => ($("#dbCount", root).textContent = `${e.target.value.length}/500`);
+      $("#dbDesc", root).oninput = (e) => ($("#dbCount", root).textContent = e.target.value.length ? `${e.target.value.length}/500` : "");
       $("#dbLinksBtn", root).onclick = () => { s.links = !s.links; $("#dbLinks", root).hidden = !s.links; $("#dbLinksBtn", root).innerHTML = s.links ? `${icon("minus")}Hide links` : `${icon("link")}Add links`; };
 
       const pair = () => (s.mode === "own" ? s.pair : s.cfg?.quote || null);
@@ -293,7 +269,7 @@ select.input{appearance:auto}
         $("#dbOwn", root).hidden = s.mode !== "own"; $("#dbCfg", root).hidden = s.mode !== "config";
         $("#dbBuy", root).value = ""; paintUnits(); paintBalance(); refresh();
       };
-      $("#dbAdvBtn", root).onclick = () => { s.adv = !s.adv; $("#dbAdv", root).hidden = !s.adv; $("#dbAdvBtn", root).innerHTML = `${icon(s.adv ? "minus" : "sliders-horizontal")}${s.adv ? "Hide advanced" : "Advanced"}`; showWhen(); };
+      $("#dbAdvBtn", root).onclick = () => { s.adv = !s.adv; $("#dbAdv", root).hidden = !s.adv; $("#dbAdvBtn", root).setAttribute("aria-expanded", s.adv); showWhen(); };
       function showWhen() {
         const kind = val("kind"), on = new Set([kind, ...(val("feeOption") === "6" ? ["custom"] : []), ...(val("feeOption") === "6" && +val("mBaseMode") >= 3 ? ["mcapsched"] : []), ...(val("tfOn") ? ["tf"] : [])]);
         // style, not [hidden]: .field sets display:flex, which beats the hidden attribute
@@ -308,7 +284,7 @@ select.input{appearance:auto}
       const pairsEl = $("#dbPairs", root), pairNote = $("#dbPairNote", root);
       function paintPairs() {
         const list = [SOL, USDC, ...(s.found ? [s.found] : [])];
-        pairsEl.innerHTML = list.map((r) => `<button type="button" class="chip db-q ${r.mint === s.pair.mint ? "on" : ""}" aria-pressed="${r.mint === s.pair.mint}" data-m="${esc(r.mint)}">${B.avatar(r)}<b>${esc(r.symbol)}</b>${r === s.found ? `<span class="dim mono">${esc(fmt.short(r.mint))}</span>` : ""}</button>`).join("");
+        pairsEl.innerHTML = list.map((r) => `<button type="button" class="chip ln-q ${r.mint === s.pair.mint ? "on" : ""}" aria-pressed="${r.mint === s.pair.mint}" data-m="${esc(r.mint)}">${r.icon ? B.avatar(r) : ""}<b>${esc(r.symbol)}</b>${r === s.found ? `<span class="dim mono">${esc(fmt.short(r.mint))}</span>` : ""}</button>`).join("");
         pairNote.textContent = `Your coin trades against ${s.pair.symbol}. Market caps, the graduation amount and fees are in ${s.pair.symbol}.`;
       }
       pairsEl.onclick = (e) => {
@@ -421,7 +397,7 @@ select.input{appearance:auto}
               if (!r.ok) { s.cfg = null; note.textContent = r.reason; box.innerHTML = ""; paintUnits(); return; }
               const fresh = s.cfg?.address !== a;
               s.cfg = r; note.innerHTML = leftoverBlocked(r.config, window.wallet.address)
-                ? `<span class="down">We won't launch on this config: ${pctOf(r.config.leftover, r.config.supply)} of the supply goes to <span class="mono">${esc(fmt.short(r.config.leftoverReceiver))}</span> when the coin graduates.</span>`
+                ? `<div class="notice err">${icon("circle-alert")}<div>We won't launch on this config: ${pctOf(r.config.leftover, r.config.supply)} of the supply goes to <span class="mono">${esc(fmt.short(r.config.leftoverReceiver))}</span> when the coin graduates.</div></div>`
                 : `Partner (gets the partner fees): <span class="mono">${esc(fmt.short(r.partner))}</span>`;
               box.innerHTML = settingsHtml(r.config, r.quote);
               if (fresh) { paintUnits(); paintBalance(); if ($("#dbBuy", root).value.trim()) return refresh(); } // the pair just became known: re-quote the dev buy in it
@@ -447,7 +423,7 @@ select.input{appearance:auto}
         if (!B.alive(root)) return;
         const no = $("#dbNo", root);
         no.hidden = false;
-        no.innerHTML = `<div class="notice" style="margin-bottom:14px">${icon("circle-alert")}<div>${/helper/.test(e?.message) ? esc(e.message) : "This browser can't make the coin's address key (it needs Ed25519 in WebCrypto). Use a current Chrome, Edge, Firefox or Safari."}</div></div>`;
+        no.innerHTML = `<div class="notice err">${icon("circle-alert")}<div>${/helper/.test(e?.message) ? esc(e.message) : "This browser can't make the coin's address key (it needs Ed25519 in WebCrypto). Use a current Chrome, Edge, Firefox or Safari."}</div></div>`;
         f.hidden = true;
       });
 
@@ -483,7 +459,7 @@ select.input{appearance:auto}
             step("Checking…");
             const r = await B.post("/api/dbc/build", { wallet, mint: s.mint.pubkey, name, symbol, uri: s.uri, devBuy: raw, slippageBps: s.slip, mode: s.mode, ...(s.mode === "own" ? { configKey: s.cfgKey.pubkey, spec: sp } : { config: s.cfg.address }) });
             if (!B.alive(root)) return;
-            if (r.refused) { await B.confirm({ title: "We won't launch on this config", ok: "OK", cancel: "Back", body: `<div class="notice" style="margin-bottom:8px">${icon("circle-alert")}<div class="down">${esc(r.refused)} Nothing was signed.</div></div>${confirmBody(r.summary, false)}` }); return; }
+            if (r.refused) { await B.confirm({ title: "We won't launch on this config", ok: "OK", cancel: "Back", body: confirmBody(r.summary, false, r.refused) }); return; }
             if (r.problem) return B.toast(r.problem, "err");
             const sm = r.summary, two = r.transactions.length > 1;
             const ok = await B.confirm({ title: `Launch ${sm.name}?`, ok: "Launch", body: confirmBody(sm, two) });
@@ -509,7 +485,7 @@ select.input{appearance:auto}
               if (!err?.unknown) throw err;
               const w = $("#dbWait", root);
               w.hidden = false;
-              w.innerHTML = `<div class="notice" style="margin-bottom:14px">${icon("circle-alert")}<div><b>Not confirmed yet.</b> It may still land: check your wallet's activity.${err.signature ? ` <a href="${esc(B.solscan(err.signature))}" target="_blank" rel="noopener">View it</a> <span class="mono dim">${esc(fmt.short(err.signature))}</span>` : ""} Don't reload the page: launching again from here uses the same coin address, so only one launch can land.</div></div>`;
+              w.innerHTML = `<div class="notice warn">${icon("circle-alert")}<div><b>Not confirmed yet.</b> It may still land: check your wallet's activity.${err.signature ? ` <a href="${esc(B.solscan(err.signature))}" target="_blank" rel="noopener">View it</a> <span class="mono dim">${esc(fmt.short(err.signature))}</span>` : ""} Don't reload the page: launching again from here uses the same coin address, so only one launch can land.</div></div>`;
               // Keep watching it: if it lands, show where the launch stands.
               if (err.signature && B.watch) B.watch(err.signature).then(() => {
                 if (s.mint?.pubkey !== mint) return; // a retry already finished
@@ -539,17 +515,18 @@ select.input{appearance:auto}
 
   function done(root, c) {
     const q = c.quote, live = !c.poolErr;
+    const tag = live ? `<span class="tag ok">Live</span>` : c.poolErr.unknown ? `<span class="tag warn">Not confirmed</span>` : `<span class="tag err">Not launched</span>`;
     root.innerHTML = `
       <h1 class="page-h">${live ? "Coin launched" : c.poolErr.unknown ? "Launch not confirmed yet" : "Config made, coin not launched"}</h1>
       <p class="page-sub">${live ? "It's live on Meteora's bonding curve now." : c.poolErr.unknown ? "The launch was sent but isn't confirmed yet. It may still land." : "Your config landed but the coin's pool didn't. You can launch on your config again."}</p>
       <div class="tool-narrow">
-        <div class="card">
-          <div class="db-done"><img src="${esc(c.image)}" alt=""><div><div class="row-name">${esc(c.name)}</div><div class="row-sub mono">${esc(c.symbol)}</div></div></div>
+        <div class="card ln-card">
+          <div class="ln-done"><img src="${esc(c.image)}" alt=""><div class="row-main"><div class="row-name">${esc(c.name)}</div><div class="row-sub mono">${esc(c.symbol)}</div></div>${tag}</div>
           ${live ? `<div class="kv"><span>Coin address</span>${B.copyBtn(c.mint)}</div>` : ""}
           <div class="kv"><span>${c.mode === "own" ? "Your config" : "Config"}</span>${B.copyBtn(c.config)}</div>
           <div class="kv"><span>Paired with</span>${coinTag(q)}</div>
           ${live && c.devBuyAmount !== "0" ? `<div class="kv"><span>Dev buy</span><span class="num">${esc(exact(c.devBuyAmount, q))} ${esc(q.symbol)}</span></div>` : ""}
-          ${c.poolErr ? `<div class="notice" style="margin:8px 0">${icon("circle-alert")}<div>${c.poolErr.unknown ? `Don't launch again until it shows in your wallet's activity.${c.poolErr.sig ? ` <a href="${esc(B.solscan(c.poolErr.sig))}" target="_blank" rel="noopener">View it</a>` : ""}` : `The coin's launch didn't go through (${esc(c.poolErr.text)}). Nothing was bought. Launch again with "Existing config" and your config address above.`}</div></div>` : ""}
+          ${c.poolErr ? `<div class="notice ${c.poolErr.unknown ? "warn" : "err"}">${icon("circle-alert")}<div>${c.poolErr.unknown ? `Don't launch again until it shows in your wallet's activity.${c.poolErr.sig ? ` <a href="${esc(B.solscan(c.poolErr.sig))}" target="_blank" rel="noopener">View it</a>` : ""}` : `The coin's launch didn't go through (${why(c.poolErr.text)}). Nothing was bought. Launch again with "Existing config" and your config address above.`}</div></div>` : ""}
           <div class="sep"></div>
           <div class="links">
             ${live ? `<a class="btn btn-sm" href="#/coin/${esc(c.mint)}">${icon("coins")}Coin page</a>` : ""}
@@ -579,18 +556,20 @@ select.input{appearance:auto}
         body.innerHTML = `<div class="card">${B.skeleton(2)}</div>`;
         let r;
         try { await B.config(); r = await B.post("/api/dbc/claim", { wallet, configs: B.store.get(CONFIGS_KEY, []) }); }
-        catch (e) { if (B.alive(root) && window.wallet.address === wallet) { body.innerHTML = `<div class="card"><div class="empty">${esc(e.message)}<div style="margin-top:12px"><button class="btn btn-ghost btn-sm" id="dcRetry">${icon("refresh-cw")}Try again</button></div></div></div>`; $("#dcRetry", root).onclick = paint; } return; }
+        catch (e) { if (B.alive(root) && window.wallet.address === wallet) { body.innerHTML = `<div class="notice err">${icon("circle-alert")}<div>${esc(e.message)}<div class="ln-retry"><button class="btn btn-ghost btn-sm" id="dcRetry">${icon("refresh-cw")}Try again</button></div></div></div>`; $("#dcRetry", root).onclick = paint; } return; }
         if (!B.alive(root) || window.wallet.address !== wallet) return;
         const mine = B.store.get(POOLS_KEY, []), pools = [...r.pools].sort((a, b) => mine.includes(b.baseMint) - mine.includes(a.baseMint));
         const line = (p) => [BigInt(p.quoteAmount) > 0n ? `${amt(p.quoteAmount, p.quote)} ${p.quote.symbol}` : "", BigInt(p.base) > 0n ? `${tok(p.base, p.baseDecimals)} ${p.symbol}` : ""].filter(Boolean).join(" + ");
+        const role = { creator: "Creator", partner: "Partner" };
         body.innerHTML = `
-          <div class="card">
+          ${pools.length ? `<div class="card ln-card ln-claim">
             <span class="label">Ready to claim</span>
-            ${pools.length ? pools.map((p) => `<div class="kv"><span class="db-coin">${B.avatar({ symbol: p.symbol, icon: p.icon, mint: p.baseMint })}<span>${esc(p.symbol)} <span class="dim">as ${p.role}</span></span></span><span class="num">${esc(line(p))}</span></div>`).join("") : ""}
+            ${pools.map((p) => `<div class="kv"><span class="ln-kv-coin">${p.icon ? B.avatar({ symbol: p.symbol, icon: p.icon, mint: p.baseMint }) : ""}<span>${esc(p.symbol)}</span><span class="tag">${role[p.role] || esc(p.role)}</span></span><span class="num">${esc(line(p))}</span></div>`).join("")}
             <div class="sep"></div>
-            <div id="dcAct">${B.cfg.blocked ? B.blockedNotice() : pools.length ? `<button class="btn btn-wide" id="dcGo">${icon("hand-coins")}Claim all</button>` : `<div class="empty">No Meteora DBC fees to claim yet. Fees from coins you launched show up here as people trade them.</div>`}</div>
-          </div>
-          <p class="note" style="margin-top:10px">${r.skipped ? `${r.skipped} coin${r.skipped > 1 ? "s use" : " uses"} a transfer hook and can't be claimed here. ` : ""}${r.more ? "Only your first 50 configs were read. " : ""}Up to 10 coins at a time. Fees after graduation are claimed on Meteora's DAMM v2 pool, not here.</p>`;
+            <div id="dcAct">${B.cfg.blocked ? B.blockedNotice() : `<button class="btn btn-wide" id="dcGo">${icon("hand-coins")}Claim all</button>`}</div>
+          </div>` : `<div class="card"><div class="empty">No Meteora DBC fees to claim yet. Fees from coins you launched show up here as people trade them.</div></div>`}
+          ${r.skipped || r.more ? `<p class="note ln-after">${r.skipped ? `${r.skipped} coin${r.skipped > 1 ? "s use" : " uses"} a transfer hook and can't be claimed here. ` : ""}${r.more ? "Only your first 50 configs were read." : ""}</p>` : ""}
+          ${fine("Up to 10 coins at a time. Fees after graduation are claimed on Meteora's DAMM v2 pool, not here.")}`;
         const go = $("#dcGo", root);
         if (go) go.onclick = () => B.busy(go, async (step) => {
           try {

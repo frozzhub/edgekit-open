@@ -127,7 +127,7 @@ export function decodeTx(tx, signature) {
 
 async function decode(env, sig) {
   return cached(`tx/${sig}`, 300, async () => {
-    const tx = await rpcCall(env, "getTransaction", [sig, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }]);
+    const tx = await rpcCall(env, "getTransaction", [sig, { encoding: "jsonParsed", maxSupportedTransactionVersion: 1, commitment: "confirmed" }]);
     if (!tx) throw new HttpError(404, "Couldn't find that transaction. Check the signature; a brand new one can take a few seconds to show.");
     const d = decodeTx(tx, sig);
     const mints = [...new Set(d.tokens.map((t) => t.mint))];

@@ -86,10 +86,10 @@
     $("#toasts").append(el);
     setTimeout(() => el.remove(), kind === "err" ? 7000 : 4500);
   }
-  function confirmDialog({ title, body, ok = "Confirm", cancel = "Cancel", typed = null }) {
+  function confirmDialog({ title, body, ok = "Confirm", cancel = "Cancel", typed = null, danger = false }) {
     return new Promise((resolve) => {
       const d = $("#dialog");
-      d.innerHTML = `<div class="dialog-box" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><p>${body}</p>${typed ? `<div class="field"><label>Type <b>${esc(typed)}</b> to confirm</label><input class="input" id="dlgType" autocomplete="off"></div>` : ""}<div class="dialog-actions"><button class="btn btn-ghost" data-x>${esc(cancel)}</button><button class="btn" data-ok ${typed ? "disabled" : ""}>${esc(ok)}</button></div></div>`;
+      d.innerHTML = `<div class="dialog-box" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><p>${body}</p>${typed ? `<div class="field"><label>Type <b>${esc(typed)}</b> to confirm</label><input class="input" id="dlgType" autocomplete="off"></div>` : ""}<div class="dialog-actions"><button class="btn btn-ghost" data-x>${esc(cancel)}</button><button class="btn${danger ? " btn-danger" : ""}" data-ok ${typed ? "disabled" : ""}>${esc(ok)}</button></div></div>`;
       d.hidden = false;
       const okBtn = $("[data-ok]", d), done = (v) => { d.hidden = true; d.innerHTML = ""; document.removeEventListener("keydown", onKey); resolve(v); };
       const onKey = (e) => { if (e.key === "Escape") done(false); };
@@ -121,7 +121,7 @@
   // ---------- tools ----------
   // B.tool({ id, group: "Discover"|"Trade"|"Launch"|"Tools", title, desc, icon, order, hidden, needsWallet,
   //          render(root, arg) }) — render fills root; arg is the part of the hash after the id (#/coin/<arg>).
-  const GROUPS = ["Discover", "Tools", "Trade", "Launch", "Token", "Create", "Write", "Images", "Data", "Wallets", "Dev", "Calculators"];
+  const GROUPS = ["Discover", "Tools", "Trade", "Launch", "Token", "Privacy", "Create", "Write", "Images", "Data", "Wallets", "Dev", "Calculators"];
   const OPEN_BY_DEFAULT = ["Discover", "Trade", "Launch", "Tools"];
   const isOpen = (g) => store.get("navOpen", OPEN_BY_DEFAULT).includes(g) || list_has_active(g) || (g === "Tools" && Object.keys(SUBS).some(list_has_active));
   const list_has_active = (g) => byGroup(g).some((t) => t.id === route().id);
@@ -132,7 +132,7 @@
   const byGroup = (g) => visible().filter((t) => t.group === g).sort((a, b) => a.order - b.order);
 
   // Groups after Tools (Trade, Launch, Token...) sit inside it as icon rows that open their own list.
-  const SUBS = { Trade: "repeat", Launch: "rocket", Token: "coins", Create: "wand-sparkles", Write: "pen-line", Images: "image", Data: "database", Wallets: "wallet", Dev: "code", Calculators: "calculator" };
+  const SUBS = { Trade: "repeat", Launch: "rocket", Token: "coins", Privacy: "eye-off", Create: "wand-sparkles", Write: "pen-line", Images: "image", Data: "database", Wallets: "wallet", Dev: "code", Calculators: "calculator" };
   function renderNav() {
     const r = route().id;
     const link = (t, cls = "") => `<a href="#/${t.id}" class="${cls} ${r === t.id ? "on" : ""}">${icon(t.icon)}<span>${esc(t.title)}</span><button class="icon-btn pin ${pins().includes(t.id) ? "pinned" : ""}" data-pin="${t.id}" aria-label="${pins().includes(t.id) ? "Unpin" : "Pin"} ${esc(t.title)}">${icon("star")}</button></a>`;

@@ -34,9 +34,19 @@
     .mk-coin{display:flex;align-items:center;gap:8px;margin:-6px 0 14px;font-size:12.5px;color:var(--faint);min-width:0}
     .mk-coin .av{width:18px;height:18px}
     .mk-coin span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .mk-big{font:600 22px/1.3 var(--mono);font-variant-numeric:tabular-nums;word-break:break-all;margin:2px 0 6px}
+    .mk-stack{display:flex;flex-direction:column;gap:14px}
+    .mk-head{margin-bottom:8px}
+    .mk-stack>.mk-head{margin:0}
+    .mk-head .big{margin-top:2px;overflow-wrap:anywhere}
+    .mk-sub{margin-top:4px;font-size:13px;color:var(--soft)}
+    .mk-amber{color:var(--amber)}
     .mk-out .kv .num{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .mk-list .card-h{margin:0;padding:8px 8px 4px} .mk-list .row-sub{white-space:normal}
     .mk-src{margin-top:12px}
+    .mk-stack .mk-src{margin:0}
+    .mk-more summary{width:fit-content;cursor:pointer;font-size:12.5px;color:var(--faint)}
+    .mk-more summary:hover{color:var(--text)}
+    .mk-more .note{margin-top:6px}
     @media (max-width:520px){.mk-two{grid-template-columns:1fr}}
   </style>`);
 
@@ -50,7 +60,12 @@
   const seg = (name, opts, on) => `<div class="seg" data-seg="${name}">${opts.map(([v, t]) => `<button type="button" data-v="${esc(v)}" class="${v === on ? "on" : ""}">${esc(t)}</button>`).join("")}</div>`;
   const wireSegs = (el, fn) => el.querySelectorAll("[data-seg]").forEach((s) => s.querySelectorAll("button").forEach((b) => (b.onclick = () => { s.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); fn(s.dataset.seg, b.dataset.v); })));
   const hint = (t) => `<div class="empty">${esc(t)}</div>`;
-  const warn = (t, retry) => `<div class="notice">${icon("circle-alert")}<div>${esc(t)}${retry ? ` <button class="btn btn-ghost btn-sm" data-retry>Try again</button>` : ""}</div></div>`;
+  // warn = check this (amber); failed = a read that didn't work (red), with a retry button.
+  const box = (kind, t, retry) => `<div class="notice ${kind}">${icon("circle-alert")}<div>${esc(t)}${retry ? ` <button class="btn btn-ghost btn-sm" data-retry>Try again</button>` : ""}</div></div>`;
+  const warn = (t) => box("warn", t);
+  const failed = (t) => box("err", t, true);
+  // The one answer of a tool, big. value and sub are HTML; cls colours it (up = profit, down = loss).
+  const head = (label, value, cls = "", sub = "") => `<div class="mk-head"><span class="label">${esc(label)}</span><div class="big ${cls}">${value}</div>${sub ? `<div class="mk-sub">${sub}</div>` : ""}</div>`;
   const page = (root, title, sub) => { root.innerHTML = `<div class="tool-narrow"><h1 class="page-h">${esc(title)}</h1><p class="page-sub">${esc(sub)}</p><div id="mk"></div></div>`; return $("#mk", root); };
   const debounce = (fn, ms = 350) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
@@ -86,14 +101,13 @@
         const out = $("#out", el);
         if (!fx) return;
         if (!coin) { out.innerHTML = hint("Pick a coin to convert."); return; }
-        if (!coin.price) { out.innerHTML = warn("We don't have a live price for this coin, so we can't convert it."); return; }
+        if (!coin.price) { out.innerHTML = warn("We don't have a live price for this coin, so we can't convert it. Try SOL, USDC or another coin."); return; }
         const cur = $("#cur", el).value, rate = fx.rates[cur], a = num($("#amt", el).value), sym = coin.symbol || "coins";
         if (a == null || a < 0) { out.innerHTML = hint(dir === "to" ? "Enter how many coins." : "Enter an amount of money."); return; }
         const main = dir === "to" ? MK.toFiat(a, coin.price, rate) : MK.toCoins(a, coin.price, rate);
         const others = FIRST.filter((c) => c !== cur && fx.rates[c]).slice(0, 6);
-        out.innerHTML = `<div class="note">${dir === "to" ? `${esc(n(a, 6))} ${esc(sym)} is` : `${esc(n(a, 2))} ${esc(cur)} buys`}</div>
-          <div class="mk-big">${dir === "to" ? `${esc(n(main, 2))} ${esc(cur)}` : `${esc(n(main, main < 1 ? 8 : 4))} ${esc(sym)}`}</div>
-          ${kv(`1 ${sym}`, `${esc(n(coin.price * rate, coin.price * rate < 1 ? 8 : 2))} ${esc(cur)}`)}
+        out.innerHTML = `${head(dir === "to" ? `${n(a, 6)} ${sym} is` : `${n(a, 2)} ${cur} buys`, dir === "to" ? `${esc(n(main, 2))} ${esc(cur)}` : `${esc(n(main, main < 1 ? 8 : 4))} ${esc(sym)}`)}
+          ${dir === "to" && a === 1 ? "" : kv(`1 ${sym}`, `${esc(n(coin.price * rate, coin.price * rate < 1 ? 8 : 2))} ${esc(cur)}`)}
           ${dir === "to" ? others.map((c) => kv(label(c), esc(n(MK.toFiat(a, coin.price, fx.rates[c]), 2)))).join("") : ""}
           <p class="note mk-src">Exchange rates from open.er-api.com${fx.updated ? `, updated ${esc(new Date(fx.updated).toLocaleString())}` : ""}. Coin price from Jupiter.</p>`;
       };
@@ -108,7 +122,7 @@
       $("#cq", el).oninput = pick; $("#amt", el).oninput = calc; $("#cur", el).onchange = () => { B.store.set("mk-cur", $("#cur", el).value); calc(); };
       const load = async () => {
         try { fx = await api("/api/markets/fx"); }
-        catch (e) { if (alive(root)) { $("#out", el).innerHTML = warn(e.message, true); $("[data-retry]", el).onclick = load; } return; }
+        catch (e) { if (alive(root)) { $("#out", el).innerHTML = failed(e.message); $("[data-retry]", el).onclick = load; } return; }
         if (!alive(root)) return;
         const all = Object.keys(fx.rates).sort(), list = [...FIRST.filter((c) => fx.rates[c]), ...all.filter((c) => !FIRST.includes(c))], saved = B.store.get("mk-cur", "USD");
         $("#cur", el).innerHTML = list.map((c) => `<option value="${c}"${c === saved ? " selected" : ""}>${esc(label(c))}</option>`).join("");
@@ -128,8 +142,8 @@
       el.innerHTML = `<div class="card">
         ${field("cq", "Coin", { ph: "A name or an address", val: arg || "", mode: "text" })}
         <div class="mk-segrow">${seg("unit", [["USD", "USD"], ["SOL", "SOL"]], unit)}</div>
-        <div class="mk-two">${field("amt", "Amount", { val: "100" })}<div class="field"><label for="dt">Bought on</label><input class="input" id="dt" type="date" max="${last}" value="${new Date(Date.now() - 365 * 86400e3).toISOString().slice(0, 10)}"></div></div>
-        <button class="btn" id="go">${icon("search")}Check</button>
+        <div class="mk-two">${field("amt", "Amount (USD)", { val: "100" })}<div class="field"><label for="dt">Bought on</label><input class="input" id="dt" type="date" max="${last}" value="${new Date(Date.now() - 365 * 86400e3).toISOString().slice(0, 10)}"></div></div>
+        <button class="btn" id="go">${icon("search")}See today's value</button>
         </div><div id="out" style="margin-top:14px"></div>`;
       let data = null;
       const paint = () => {
@@ -143,12 +157,10 @@
         }
         const a = num($("#amt", el).value);
         const r = MK.worth({ amount: a, unit, priceThen: d.priceThen, priceNow: d.priceNow, solThen: d.solThen, solNow: d.solNow });
-        if (!r) { out.innerHTML = a > 0 ? warn(d.priceNow == null ? "We don't have today's price for this coin." : "We don't have SOL's price for that day. Try USD.") : hint("Enter an amount."); return; }
+        if (!r) { out.innerHTML = a > 0 ? warn(d.priceNow == null ? "We couldn't get today's price for this coin. Try again in a minute." : "We don't have SOL's price for that day. Try USD.") : hint("Enter an amount."); return; }
         const gapNote = d.priceDay && d.priceDay < d.date ? `<p class="note">No trades on ${esc(when)}: we used the price from ${esc(new Date(d.priceDay).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }))}.</p>` : "";
         out.innerHTML = `<div class="card mk-out">
-          <div class="note">${esc(unit === "SOL" ? n(a, 4) + " SOL" : usd(a))} of ${esc(name)} on ${esc(when)} is now worth</div>
-          <div class="mk-big">${esc(usd(r.usdNow))}</div>
-          ${kv("Return", pct(r.pct))}${kv("Multiple", esc(n(r.multiple, 2)) + "x")}
+          ${head(`${unit === "SOL" ? n(a, 4) + " SOL" : usd(a)} of ${name} on ${when} is now worth`, esc(usd(r.usdNow)), r.pct > 0 ? "up" : r.pct < 0 ? "down" : "", `${pct(r.pct)} · ${esc(n(r.multiple, 2))}x`)}
           ${r.solNow != null ? kv("In SOL today", esc(n(r.solNow, 4)) + " SOL") : ""}
           ${kv("Coins bought", esc(n(r.coins, r.coins < 1 ? 6 : 2)))}
           ${kv("Price then", esc(fmt.price(d.priceThen)))}${kv("Price now", esc(fmt.price(d.priceNow)))}
@@ -165,9 +177,9 @@
           const d = await api(`/api/markets/history?mint=${mint}&date=${dt}`);
           if (!alive(root)) return;
           data = d; paint();
-        } catch (e) { if (alive(root)) { out.innerHTML = warn(e.message, true); $("[data-retry]", out).onclick = run; } }
+        } catch (e) { if (alive(root)) { out.innerHTML = failed(e.message); $("[data-retry]", out).onclick = run; } }
       };
-      wireSegs(el, (k, v) => { unit = v; paint(); });
+      wireSegs(el, (k, v) => { unit = v; $("label[for=amt]", el).textContent = `Amount (${v})`; paint(); });
       $("#go", el).onclick = run; $("#amt", el).oninput = paint;
       $("#cq", el).onkeydown = (e) => { if (e.key === "Enter") run(); };
       if (arg) run();
@@ -182,15 +194,16 @@
       el.innerHTML = `<div class="card">
         ${field("dep", "Amount put in (USD)", { val: "1000" })}
         <div class="mk-two">${field("ca", "Coin A price change (%)", { val: "100", ph: "-50 or 200" })}${field("cb", "Coin B price change (%)", { val: "0", ph: "0 for USDC" })}</div>
-        <div class="mk-two">${field("apr", "Pool fee APR (%)", { val: "", ph: "Optional" })}${field("days", "Days held", { val: "30" })}</div>
-        <p class="note" style="margin:-6px 0 0">Fees are counted as simple interest on what you put in. Real fee income moves with volume.</p>
+        <details class="mk-more"><summary>Add the pool's fees (optional)</summary>
+          <div class="mk-two" style="margin-top:12px">${field("apr", "Pool fee APR (%)", { val: "", ph: "0" })}${field("days", "Days held", { val: "30" })}</div>
+          <p class="note" style="margin:-6px 0 0">Fees are counted as simple interest on what you put in. Real fee income moves with volume.</p></details>
         <div class="sep"></div><div id="out" class="mk-out"></div></div>`;
       const calc = () => {
         const r = MK.il({ deposit: num($("#dep", el).value), changeA: num($("#ca", el).value) ?? 0, changeB: num($("#cb", el).value) ?? 0, apr: num($("#apr", el).value) ?? 0, days: num($("#days", el).value) ?? 0 });
         const hasFees = (num($("#apr", el).value) ?? 0) > 0;
         $("#out", el).innerHTML = !r ? hint("Enter an amount above 0. A price change can't be -100% or lower.") : `
+          ${head("Impermanent loss", esc(usd(r.loss)), r.loss < 0 ? "down" : "", `${esc(n(r.lossPct, 2))}% against holding`)}
           ${kv("If you held", esc(usd(r.held)))}${kv("In the pool", esc(usd(r.pool)))}
-          ${kv("Impermanent loss", `<span class="${r.loss < 0 ? "down" : ""}">${esc(usd(r.loss))} (${esc(n(r.lossPct, 2))}%)</span>`)}
           ${hasFees ? kv("Fees earned", esc(usd(r.fees))) + kv("Pool with fees", esc(usd(r.poolFees))) + kv("Pool with fees vs holding", pct(r.netPct)) : ""}`;
       };
       el.oninput = calc; calc();
@@ -201,21 +214,26 @@
   B.tool({
     id: "mk-staking", group: "Data", title: "Staking yields", desc: "Liquid staking tokens side by side", icon: "percent", order: 70,
     render(root) {
-      const el = page(root, "Staking yields", "Liquid staking tokens compared: yearly yield, SOL value of one token and SOL staked. Each row says where its numbers come from.");
+      const el = page(root, "Staking yields", "Liquid staking tokens compared: yearly yield, SOL value of one token and SOL staked.");
       const load = async () => {
         el.innerHTML = `<div class="card">${skeleton(8)}</div>`;
         let r;
         try { r = await api("/api/markets/staking"); }
-        catch (e) { if (alive(root)) { el.innerHTML = warn(e.message, true); $("[data-retry]", el).onclick = load; } return; }
+        catch (e) { if (alive(root)) { el.innerHTML = failed(e.message); $("[data-retry]", el).onclick = load; } return; }
         const meta = new Map((await api(`/api/tokens?ids=${r.lsts.map((l) => l.mint).join(",")}`).catch(() => [])).map((t) => [t.mint, t]));
         if (!alive(root)) return;
-        const list = [...r.lsts].sort((a, b) => (b.apy ?? -1) - (a.apy ?? -1));
-        el.innerHTML = `<div class="card" style="padding:6px"><div class="rows">${list.map((l) => {
-          const m = meta.get(l.mint) || {};
-          const sub = `${l.value ? n(l.value, 4) + " SOL each" : "Value unknown"} · ${l.tvl ? fmt.num(l.tvl) + " SOL staked" : "TVL unknown"}`;
-          return `<div class="row" data-mint="${esc(l.mint)}" title="${esc(l.source)}">${avatar(m)}<div class="row-main"><div class="row-name">${esc(l.symbol)}</div><div class="row-sub">${esc(sub)}</div><div class="row-sub">${esc(l.source)}</div></div><div class="row-r"><span class="num">${l.apy == null ? "Unknown" : esc(n(l.apy * 100, 2)) + "%"}</span><span class="note">APY</span></div></div>`;
-        }).join("")}</div></div>
-        <p class="note mk-src">Stake pool yields compare SOL per token now with one epoch ago (an epoch is about ${r.epochHours ? esc(n(r.epochHours, 0)) : "Unknown"} hours), compounded over a year. MEV and fee changes make each epoch differ. Read ${esc(new Date(r.at).toLocaleTimeString())}.</p>`;
+        const list = [...r.lsts].sort((a, b) => (b.apy ?? -1) - (a.apy ?? -1)), top = list.find((l) => l.apy != null);
+        // Most rows share one source: it is said once under the list, and on a row only when that row differs.
+        const seen = {}; list.forEach((l) => (seen[l.source] = (seen[l.source] || 0) + 1));
+        const common = Object.keys(seen).sort((a, b) => seen[b] - seen[a])[0];
+        el.innerHTML = `<div class="mk-stack">${top ? head("Highest yield", esc(n(top.apy * 100, 2)) + "%", "", esc(top.symbol)) : ""}
+          <div class="card mk-list" style="padding:6px"><div class="card-h"><h3>${list.length} liquid staking tokens</h3><h3>APY</h3></div><div class="rows">${list.map((l) => {
+            const m = meta.get(l.mint) || {};
+            const sub = [l.value ? n(l.value, 4) + " SOL each" : "", l.tvl ? fmt.num(l.tvl) + " staked" : ""].filter(Boolean).join(" · ");
+            return `<div class="row" data-mint="${esc(l.mint)}" title="${esc(l.source)}">${avatar(m)}<div class="row-main"><div class="row-name">${esc(l.symbol)}</div>${sub ? `<div class="row-sub">${esc(sub)}</div>` : ""}${l.source !== common ? `<div class="row-sub">${esc(l.source)}</div>` : ""}</div><div class="row-r">${l.apy == null ? `<span class="num muted">Unknown</span>` : `<span class="num">${esc(n(l.apy * 100, 2))}%</span>`}</div></div>`;
+          }).join("")}</div></div>
+          <p class="note mk-src">Source: ${esc(common || "Unknown")}, unless a row says otherwise. Read ${esc(new Date(r.at).toLocaleTimeString())}.</p>
+          <details class="mk-more"><summary>How yields are worked out</summary><p class="note">Stake pool yields compare SOL per token now with one epoch ago${r.epochHours ? ` (an epoch is about ${esc(n(r.epochHours, 0))} hours)` : ""}, compounded over a year. MEV and fee changes make each epoch differ.</p></details></div>`;
       };
       load();
     },
@@ -230,12 +248,16 @@
         el.innerHTML = `<div class="card">${skeleton(8)}</div>`;
         let r;
         try { r = await api("/api/markets/stocks"); }
-        catch (e) { if (alive(root)) { el.innerHTML = warn(e.message, true); $("[data-retry]", el).onclick = load; } return; }
+        catch (e) { if (alive(root)) { el.innerHTML = failed(e.message); $("[data-retry]", el).onclick = load; } return; }
         if (!alive(root)) return;
         const t = r.stocks.map((s) => s.realTime).filter(Boolean);
-        el.innerHTML = `${r.realSource ? "" : warn("The real share price is unavailable right now. On-chain prices still show.") + `<div style="height:14px"></div>`}
-          <div class="card" style="padding:6px"><div class="rows">${r.stocks.map((s) => `<div class="row" data-mint="${esc(s.mint)}">${avatar(s)}<div class="row-main"><div class="row-name">${esc(s.name || s.symbol)}</div><div class="row-sub">On chain ${esc(s.onchain ? usd(s.onchain) : "Unknown")} · Share ${esc(s.real ? usd(s.real) : "Unknown")}</div></div><div class="row-r">${s.gap == null ? `<span class="num muted">Unknown</span>` : `<span class="num ${Math.abs(s.gap) >= 1 ? (s.gap > 0 ? "up" : "down") : ""}">${s.gap > 0 ? "+" : ""}${esc(n(s.gap, 2))}%</span>`}<span class="note">gap</span></div></div>`).join("")}</div></div>
-          <p class="note mk-src">On-chain price from Jupiter.${r.realSource ? ` Share price from ${esc(r.realSource)}: the last trade${t.length ? `, as of ${esc(new Date(Math.max(...t)).toLocaleString())}` : ""}. When the market is shut, the gap compares with the last close.` : ""} A gap can come from fees, thin liquidity or a stale quote. Not a recommendation.</p>`;
+        // A gap of 1% or more is worth a look (amber): a premium or discount isn't profit or loss.
+        const gapText = (g) => `${g > 0 ? "+" : ""}${n(g, 2)}%`, far = (g) => Math.abs(g) >= 1;
+        const wide = r.stocks.reduce((w, s) => (s.gap != null && (!w || Math.abs(s.gap) > Math.abs(w.gap)) ? s : w), null);
+        el.innerHTML = `<div class="mk-stack">${r.realSource ? "" : warn("The real share price is unavailable right now. On-chain prices still show.")}
+          ${wide ? head("Widest gap", esc(gapText(wide.gap)), far(wide.gap) ? "mk-amber" : "", `${esc(wide.name || wide.symbol)}: on chain ${esc(usd(wide.onchain))}, share ${esc(usd(wide.real))}`) : ""}
+          <div class="card mk-list" style="padding:6px"><div class="card-h"><h3>${r.stocks.length} xStocks</h3><h3>Gap</h3></div><div class="rows">${r.stocks.map((s) => `<div class="row" data-mint="${esc(s.mint)}">${avatar(s)}<div class="row-main"><div class="row-name">${esc(s.name || s.symbol)}</div><div class="row-sub">${esc([s.onchain ? "On chain " + usd(s.onchain) : "", s.real ? "Share " + usd(s.real) : ""].filter(Boolean).join(" · "))}</div></div><div class="row-r">${s.gap == null ? `<span class="num muted">Unknown</span>` : `<span class="num ${far(s.gap) ? "mk-amber" : ""}">${esc(gapText(s.gap))}</span>`}</div></div>`).join("")}</div></div>
+          <p class="note mk-src">On-chain price from Jupiter.${r.realSource ? ` Share price from ${esc(r.realSource)}: the last trade${t.length ? `, as of ${esc(new Date(Math.max(...t)).toLocaleString())}` : ""}. When the market is shut, the gap compares with the last close.` : ""} A gap can come from fees, thin liquidity or a stale quote. Not a recommendation.</p></div>`;
       };
       load();
     },

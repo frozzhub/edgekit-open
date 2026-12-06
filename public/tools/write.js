@@ -97,22 +97,33 @@
   if (typeof window === "undefined" || !window.B) return;
 
   // ---------- UI ----------
+  // Every Write tool has the same parts: title and one line, an input card (fields, then an options row, then the
+  // button on AI tools), and one result card below (heading and count, Copy / Download, the text).
   const { $, esc, icon, store } = B;
   if (!document.getElementById("wr-css")) document.head.insertAdjacentHTML("beforeend", `<style id="wr-css">
-    .wr-out{white-space:pre-wrap;word-break:break-word;line-height:1.6;font-size:14px}
+    .wr-res{margin-top:16px;scroll-margin:64px 0 16px}
+    .wr-text{min-height:160px}
+    .wr-two{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:10px} @media(max-width:480px){.wr-two{grid-template-columns:minmax(0,1fr) 96px}}
+    .wr-opts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0 0 16px}
+    .wr-opts:last-child{margin-bottom:0}
+    .wr-opts>.label{flex:none}
+    .wr-res-h{display:flex;flex-direction:column;align-items:flex-start;gap:10px;margin-bottom:6px}
+    .wr-res-h h2{margin:0;font-size:14px;font-weight:600}
+    .wr-res-h h2 span{font-weight:400}
     .wr-acts{display:flex;gap:6px;flex-wrap:wrap}
-    .wr-post{padding:12px 0;border-bottom:1px solid var(--line)} .wr-post:last-child{border-bottom:0}
-    .wr-post p{margin:0 0 6px;white-space:pre-wrap;word-break:break-word;line-height:1.55;font-size:14px}
-    .wr-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px}
-    .wr-two{display:grid;grid-template-columns:1fr 120px;gap:10px} @media(max-width:480px){.wr-two{grid-template-columns:1fr 96px}}
-    .wr-opts{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
-    .wr-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
-    .wr-stat{padding:10px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--line)} .wr-stat b{display:block;font-size:18px} .wr-stat span{font-size:12px;color:var(--faint)}
-    @media(max-width:480px){.wr-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    .wr-out{padding:6px 0 2px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:14px}
+    .wr-post{padding:12px 0;border-bottom:1px solid var(--line)} .wr-post:last-child{border-bottom:0;padding-bottom:0}
+    .wr-post p{margin:0 0 6px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:14px}
+    .wr-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;min-height:32px}
+    .wr-foot{margin:12px 0 0}
+    .wr-wait{opacity:.5;pointer-events:none}
+    .wr-sk{height:12px;margin:12px 0}
+    .wr-count{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 10px}
+    .wr-facts{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px;font-size:13px;color:var(--soft)} .wr-facts b{color:var(--text);font-weight:500}
   </style>`);
 
   const page = (root, title, sub) => { root.innerHTML = `<div class="tool-narrow"><h1 class="page-h">${esc(title)}</h1><p class="page-sub">${esc(sub)}</p><div id="wr"></div></div>`; return $("#wr", root); };
-  const LOCAL = `<p class="note" style="margin:0 0 14px">Runs in your browser. Nothing is uploaded.</p>`;
+  const LOCAL = "Nothing leaves your browser.";
   function download(text, name) {
     const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
     const a = Object.assign(document.createElement("a"), { href: url, download: name });
@@ -120,102 +131,121 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   const copy = (text) => navigator.clipboard?.writeText(text).then(() => B.toast("Copied.", "ok"), () => B.toast("Couldn't copy. Select the text and copy it.", "err"));
-  const countLine = (text, limit) => { const n = xLen(text); return `<span class="num ${n > limit ? "down" : "dim"}">${n}/${limit}${n > limit ? " · too long" : ""}</span>`; };
+  const countLine = (text, limit) => { const n = xLen(text); return n > limit ? `<span class="tag err num">${n}/${limit} · ${n - limit} over</span>` : `<span class="num dim">${n}/${limit}</span>`; };
   const postRows = (posts, limit) => posts.map((p, i) => `<div class="wr-post"><p>${esc(p)}</p><div class="wr-meta">${countLine(p, limit)}<button class="btn btn-ghost btn-sm" data-cp="${i}">${icon("copy")}Copy</button></div></div>`).join("");
   const bindCopies = (el, posts) => el.querySelectorAll("[data-cp]").forEach((b) => (b.onclick = () => copy(posts[+b.dataset.cp])));
+  const textField = (id, placeholder) => `<div class="field"><label for="${id}">Text</label><textarea class="input wr-text" id="${id}" placeholder="${esc(placeholder)}"></textarea></div>`;
+  const act = (id, ic, label) => `<button class="btn btn-ghost btn-sm" id="${id}">${icon(ic)}${label}</button>`;
+  // The one result card: heading and a short count, then its own row of actions (from act()), then the text.
+  const resCard = (h, meta, acts, body, foot = "") => `<div class="card wr-res"><div class="wr-res-h"><h2>${esc(h)}${meta ? ` <span class="dim">· ${esc(meta)}</span>` : ""}</h2>${acts ? `<div class="wr-acts">${acts}</div>` : ""}</div>${body}${foot}</div>`;
+  const emptyRes = (text) => `<div class="empty wr-res">${esc(text)}</div>`;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const words = (t) => (String(t).match(/\S+/g) || []).length;
+  // Bring a new result into view when it lands below the fold (most often on phones).
+  const reveal = (el) => el?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
   // ---------- AI writers ----------
-  // [id, kind, title, desc, icon, post limit (posts shown one by one with a count) or 0]
+  // [id, kind, title, desc, icon, post limit (posts shown one by one with a count) or 0, button, empty-state line]
   const WRITERS = [
-    ["write-article", "article", "Article", "A 400-600 word intro to your coin", "newspaper", 0],
-    ["write-thesis", "thesis", "Thesis", "What it is, what is real, the risks", "scroll-text", 0],
-    ["write-thread", "thread", "X thread", "3 to 8 numbered posts", "message-square", 280],
-    ["write-posts", "tweets", "Posts", "5 single X posts", "quote", 280],
-    ["write-bio", "bio", "X bio", "3 profile bio options", "pen-line", 160],
-    ["write-desc", "description", "Coin description", "A short launchpad description", "file-text", 0],
-    ["write-roadmap", "roadmap", "Roadmap", "3 phases a small team can ship", "list-checks", 0],
-    ["write-names", "names", "Name and ticker ideas", "12 names with tickers", "lightbulb", 0],
-    ["write-lore", "lore", "Lore", "An origin story for your character", "sparkles", 0],
-    ["write-faq", "faq", "FAQ", "Questions a new holder asks", "info", 0],
-    ["write-announce", "announce", "Launch announcement", "An X post and a Telegram version", "radio", 0],
-    ["write-website", "website", "Website copy", "Headline, features, closing line", "layout-template", 0],
+    ["write-article", "article", "Article", "A 400-600 word intro to your coin", "newspaper", 0, "Write article", "Your article appears here."],
+    ["write-thesis", "thesis", "Thesis", "What it is, what is real, the risks", "scroll-text", 0, "Write thesis", "Your thesis appears here."],
+    ["write-thread", "thread", "X thread", "3 to 8 numbered posts", "message-square", 280, "Write thread", "Your thread appears here, post by post."],
+    ["write-posts", "tweets", "Posts", "5 single X posts", "quote", 280, "Write posts", "Your posts appear here, each with its own copy button."],
+    ["write-bio", "bio", "X bio", "3 profile bio options", "pen-line", 160, "Write bios", "Your bio options appear here."],
+    ["write-desc", "description", "Coin description", "A short launchpad description", "file-text", 0, "Write description", "Your description appears here."],
+    ["write-roadmap", "roadmap", "Roadmap", "3 phases a small team can ship", "list-checks", 0, "Write roadmap", "Your roadmap appears here."],
+    ["write-names", "names", "Name and ticker ideas", "12 names with tickers", "lightbulb", 0, "Suggest names", "Your name ideas appear here."],
+    ["write-lore", "lore", "Lore", "An origin story for your character", "sparkles", 0, "Write lore", "Your lore appears here."],
+    ["write-faq", "faq", "FAQ", "Questions a new holder asks", "info", 0, "Write FAQ", "Your FAQ appears here."],
+    ["write-announce", "announce", "Launch announcement", "An X post and a Telegram version", "radio", 0, "Write announcement", "Your announcement appears here."],
+    ["write-website", "website", "Website copy", "Headline, features, closing line", "layout-template", 0, "Write website copy", "Your website copy appears here."],
   ];
   const TONES = [["plain", "Plain"], ["hype", "Hype"], ["funny", "Funny"], ["serious", "Serious"], ["degen", "Degen"]];
   const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+  const SKEL = `<div class="card wr-res" aria-busy="true">${["62%", "92%", "84%", "70%"].map((w) => `<div class="skel wr-sk" style="width:${w}"></div>`).join("")}</div>`;
 
-  function writer(root, [id, kind, title, desc, , limit]) {
-    const el = page(root, title, `${desc}. Add a coin address to use its facts from chain data, or a name and ticker. It only uses facts you give it, so check every line before you post.`);
+  function writer(root, [id, kind, title, desc, , limit, button, appears]) {
+    const el = page(root, title, `${desc}. Start from a coin address or a name; it only uses the facts you give it.`);
     const saved = store.get("writeIn", {});
-    let tone = TONES.some(([t]) => t === saved.tone) ? saved.tone : "plain";
+    let tone = TONES.some(([t]) => t === saved.tone) ? saved.tone : "plain", last = null, running = false;
     el.innerHTML = `<div class="card">
         <div class="field"><label for="wrMint">Coin address (optional)</label><input class="input mono" id="wrMint" autocomplete="off" spellcheck="false" placeholder="Paste a Solana token address"></div>
         <div class="wr-two">
-          <div class="field"><label for="wrName">Name</label><input class="input" id="wrName" maxlength="60" autocomplete="off" placeholder="${kind === "names" ? "Theme or idea" : "Coin name"}"></div>
-          <div class="field"><label for="wrSym">Ticker</label><input class="input mono" id="wrSym" maxlength="12" autocomplete="off" placeholder="TICKER"></div>
+          <div class="field"><label for="wrName">${kind === "names" ? "Theme" : "Name"}</label><input class="input" id="wrName" maxlength="60" autocomplete="off" placeholder="${kind === "names" ? "Theme or idea" : "Coin name"}"></div>
+          <div class="field"><label for="wrSym">Ticker</label><input class="input mono" id="wrSym" maxlength="12" autocomplete="off" placeholder="WIF"></div>
         </div>
         <div class="field"><label for="wrNotes">Notes</label><textarea class="input" id="wrNotes" maxlength="1500" placeholder="What it is, the meme, what's real today, links. Only facts you want used."></textarea></div>
-        <div class="field"><span class="label">Tone</span><div class="chips" id="wrTone">${TONES.map(([t, l]) => `<button class="chip" data-t="${t}">${l}</button>`).join("")}</div></div>
+        <div class="wr-opts"><span class="label">Tone</span><div class="chips" id="wrTone">${TONES.map(([t, l]) => `<button class="chip" data-t="${t}">${l}</button>`).join("")}</div></div>
         <div id="wrErr"></div>
-        <button class="btn btn-wide" id="wrGo">${icon("pen-line")}Write</button>
+        <button class="btn btn-wide" id="wrGo">${icon("pen-line")}${esc(button)}</button>
       </div>
-      <div id="wrOut"></div>`;
+      <div id="wrOut">${emptyRes(appears)}</div>`;
     const f = { mint: $("#wrMint", el), name: $("#wrName", el), symbol: $("#wrSym", el), notes: $("#wrNotes", el) };
     for (const k in f) f[k].value = saved[k] || "";
     const paintTone = () => $("#wrTone", el).querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c.dataset.t === tone));
     paintTone();
     $("#wrTone", el).onclick = (e) => { const c = e.target.closest("[data-t]"); if (c) { tone = c.dataset.t; paintTone(); } };
-    const err = (m) => ($("#wrErr", el).innerHTML = m ? `<div class="notice" style="margin-bottom:12px">${icon("circle-alert")}<div>${esc(m)}</div></div>` : "");
+    // Input problems show by the button (amber); a failed answer shows where the result goes (red).
+    const err = (m) => ($("#wrErr", el).innerHTML = m ? `<div class="notice warn" style="margin-bottom:12px">${icon("circle-alert")}<div>${esc(m)}</div></div>` : "");
 
-    function paintOut(text, coin) {
+    function paintOut(failed) {
       const out = $("#wrOut", el);
-      const posts = limit ? parsePosts(text, kind) : [];
-      out.innerHTML = `<div class="card" style="margin-top:16px">
-        <div class="card-h"><h2>${esc(title)}${coin ? ` · ${esc(coin.name || coin.symbol || "")}` : ""}</h2>
-          <div class="wr-acts"><button class="btn btn-ghost btn-sm" id="wrCopy">${icon("copy")}Copy</button><button class="btn btn-ghost btn-sm" id="wrDl">${icon("download")}.txt</button><button class="btn btn-ghost btn-sm" id="wrAgain">${icon("refresh-cw")}Regenerate</button></div></div>
-        ${posts.length ? postRows(posts, limit) : `<div class="wr-out">${esc(text)}</div>`}
-        <p class="note" style="margin:12px 0 0">AI writing. Check every fact before you post it.</p></div>`;
+      const note = failed ? `<div class="notice err wr-res">${icon("circle-alert")}<div>${esc(failed)}</div></div>` : "";
+      if (!last) { out.innerHTML = note || emptyRes(appears); return; }
+      const { text, coin } = last, posts = limit ? parsePosts(text, kind) : [];
+      out.innerHTML = note + resCard(title, [coin?.name || coin?.symbol, posts.length ? plural(posts.length, kind === "bio" ? "option" : "post") : plural(words(text), "word")].filter(Boolean).join(" · "),
+        act("wrCopy", "copy", posts.length ? "Copy all" : "Copy") + act("wrDl", "download", "Download"),
+        posts.length ? postRows(posts, limit) : `<div class="wr-out">${esc(text)}</div>`,
+        `<p class="note wr-foot">AI writing. Check every fact before you post it.</p>`);
       bindCopies(out, posts);
       $("#wrCopy", out).onclick = () => copy(text);
       $("#wrDl", out).onclick = () => download(text, `${id}${coin?.symbol ? "-" + coin.symbol.toLowerCase().replace(/[^a-z0-9]/g, "") : ""}.txt`);
-      $("#wrAgain", out).onclick = (e) => go(e.currentTarget);
     }
 
     async function go(btn) {
+      if (running) return;
       const v = { mint: f.mint.value.trim(), name: f.name.value.trim(), symbol: f.symbol.value.trim().replace(/^\$+/, ""), notes: f.notes.value.trim() };
       if (v.mint && !MINT.test(v.mint)) return err("That isn't a Solana token address. Check it, or clear it and use a name.");
       if (!v.mint && !v.name && !v.notes) return err("Add a coin address, a name or a few notes to work from.");
       err(""); store.set("writeIn", { ...v, tone });
+      const out = $("#wrOut", el);
+      if (last) out.querySelector(".card.wr-res")?.classList.add("wr-wait"); else { out.innerHTML = SKEL; reveal(out.lastElementChild); }
+      running = true;
       await B.busy(btn, async (step) => {
         step(v.mint ? "Reading the coin…" : "Writing…");
         const t = v.mint ? setTimeout(() => step("Writing…"), 1500) : 0;
         try {
           const r = await B.post("/api/ai/write", { kind, tone, ...Object.fromEntries(Object.entries(v).filter(([, x]) => x)) });
           if (!B.alive(root)) return;
-          paintOut(r.text, r.coin);
-        } catch (e) { if (B.alive(root)) err(e.message || "The writer didn't answer. Try again."); }
-        finally { clearTimeout(t); }
+          last = { text: r.text, coin: r.coin };
+          paintOut();
+          reveal($(".card.wr-res", out));
+        } catch (e) { if (B.alive(root)) { paintOut(e.message || "The writer didn't answer. Try again."); reveal(out.firstElementChild); } }
+        finally { clearTimeout(t); running = false; }
       });
     }
     $("#wrGo", el).onclick = (e) => go(e.currentTarget);
+    for (const k of ["mint", "name", "symbol"]) f[k].onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) $("#wrGo", el).click(); };
   }
   WRITERS.forEach((w, i) => B.tool({ id: w[0], group: "Write", title: w[2], desc: w[3], icon: w[4], order: 10 + i, render: (root) => writer(root, w) }));
 
   // ---------- browser-only text tools ----------
+  // Same input card and result card as the writers; the result follows the text as you type.
   B.tool({ id: "thread-split", group: "Write", title: "X thread splitter", desc: "Long text into posts under 280", icon: "split", order: 40,
     render(root) {
-      const el = page(root, "X thread splitter", "Paste long text. It splits into posts that fit X's 280 limit, at paragraph, sentence or word breaks.");
+      const el = page(root, "X thread splitter", `Splits long text into posts that fit X's 280 limit, at paragraph, sentence or word breaks. ${LOCAL}`);
       let number = true;
-      el.innerHTML = `${LOCAL}<div class="card">
-        <div class="field"><label for="tsIn">Text</label><textarea class="input" id="tsIn" style="min-height:180px" placeholder="Paste your long post"></textarea></div>
-        <label class="check"><input type="checkbox" id="tsNum" checked>Number the posts (1/5, 2/5…)</label></div>
+      el.innerHTML = `<div class="card">${textField("tsIn", "Paste your long post")}
+        <div class="wr-opts"><label class="check"><input type="checkbox" id="tsNum" checked>Number the posts (1/5, 2/5…)</label></div></div>
         <div id="tsOut"></div>`;
       const paint = () => {
         const posts = splitThread($("#tsIn", el).value, { number });
         const out = $("#tsOut", el);
-        if (!posts.length) { out.innerHTML = `<div class="empty">Your posts appear here.</div>`; return; }
-        out.innerHTML = `<div class="card" style="margin-top:16px"><div class="card-h"><h2><span class="num">${posts.length}</span> post${posts.length > 1 ? "s" : ""}</h2><button class="btn btn-ghost btn-sm" id="tsAll">${icon("copy")}Copy all</button></div>${postRows(posts, 280)}</div>`;
+        if (!posts.length) { out.innerHTML = emptyRes("Your posts appear here, each with its own copy button."); return; }
+        out.innerHTML = resCard("Thread", plural(posts.length, "post"), act("tsAll", "copy", "Copy all") + act("tsDl", "download", "Download"), postRows(posts, 280));
         bindCopies(out, posts);
         $("#tsAll", out).onclick = () => copy(posts.join("\n\n"));
+        $("#tsDl", out).onclick = () => download(posts.join("\n\n"), "thread.txt");
       };
       $("#tsIn", el).oninput = paint;
       $("#tsNum", el).onchange = (e) => { number = e.target.checked; paint(); };
@@ -224,48 +254,61 @@
 
   B.tool({ id: "char-count", group: "Write", title: "Character counter", desc: "X 280 count, words and lines", icon: "ruler", order: 41,
     render(root) {
-      const el = page(root, "Character counter", "Counts the way X does: links count 23 and emoji count 2.");
-      el.innerHTML = `${LOCAL}<div class="card"><div class="field" style="margin:0"><label for="ccIn">Text</label><textarea class="input" id="ccIn" style="min-height:160px" placeholder="Type or paste"></textarea></div><div class="wr-stats" id="ccOut"></div></div>`;
+      const el = page(root, "Character counter", `Counts the way X does: links count 23 and emoji count 2. ${LOCAL}`);
+      el.innerHTML = `<div class="card">${textField("ccIn", "Type or paste a post")}</div><div id="ccOut"></div>`;
       const paint = () => {
-        const c = counts($("#ccIn", el).value), left = 280 - c.x;
-        $("#ccOut", el).innerHTML = [[`${c.x}`, left < 0 ? `${-left} over 280` : `${left} left of 280`, left < 0], [c.chars, "characters"], [c.words, "words"], [c.lines, "lines"]]
-          .map(([v, l, bad]) => `<div class="wr-stat"><b class="num ${bad ? "down" : ""}">${v}</b><span>${l}</span></div>`).join("");
+        const text = $("#ccIn", el).value, c = counts(text), left = 280 - c.x, out = $("#ccOut", el);
+        if (!text.trim()) { out.innerHTML = emptyRes("The X count appears here as you type."); return; }
+        out.innerHTML = `<div class="card wr-res"><div class="wr-count"><span class="big ${left < 0 ? "down" : ""}">${c.x}</span><span class="num dim">/ 280</span>
+            <span class="tag ${left < 0 ? "err" : "ok"}">${left < 0 ? `${-left} over, cut it or split it` : `Fits in one post, ${left} left`}</span></div>
+          <div class="wr-facts"><span><b class="num">${c.chars}</b> characters</span><span><b class="num">${c.words}</b> ${c.words === 1 ? "word" : "words"}</span><span><b class="num">${c.lines}</b> ${c.lines === 1 ? "line" : "lines"}</span></div></div>`;
       };
       $("#ccIn", el).oninput = paint; paint();
     } });
 
+  const CASE = [["upper", "UPPER"], ["lower", "lower"], ["title", "Title"], ["sentence", "Sentence"]];
   B.tool({ id: "case-convert", group: "Write", title: "Case converter", desc: "UPPER, lower, Title and Sentence case", icon: "case-sensitive", order: 42,
     render(root) {
-      const el = page(root, "Case converter", "Change the case of any text.");
-      el.innerHTML = `${LOCAL}<div class="card">
-        <div class="field"><label for="cvIn">Text</label><textarea class="input" id="cvIn" style="min-height:160px" placeholder="Type or paste"></textarea></div>
-        <div class="wr-acts"><div class="seg" id="cvSeg"><button data-m="upper">UPPER</button><button data-m="lower">lower</button><button data-m="title">Title</button><button data-m="sentence">Sentence</button></div>
-        <button class="btn btn-ghost btn-sm" id="cvCopy">${icon("copy")}Copy</button></div></div>`;
+      const el = page(root, "Case converter", `Change the case of any text. Your original stays as you typed it. ${LOCAL}`);
+      let mode = "upper";
+      el.innerHTML = `<div class="card">${textField("cvIn", "Type or paste")}
+        <div class="wr-opts"><div class="seg" id="cvSeg">${CASE.map(([m, l]) => `<button data-m="${m}" class="${m === mode ? "on" : ""}">${l}</button>`).join("")}</div></div></div>
+        <div id="cvOut"></div>`;
+      const paint = () => {
+        const src = $("#cvIn", el).value, out = $("#cvOut", el);
+        if (!src.trim()) { out.innerHTML = emptyRes("The converted text appears here."); return; }
+        const t = toCase(src, mode);
+        out.innerHTML = resCard(`${CASE.find(([m]) => m === mode)[1]} case`, "", act("cvCopy", "copy", "Copy") + act("cvDl", "download", "Download"), `<div class="wr-out">${esc(t)}</div>`);
+        $("#cvCopy", out).onclick = () => copy(t);
+        $("#cvDl", out).onclick = () => download(t, `${mode}-case.txt`);
+      };
       $("#cvSeg", el).onclick = (e) => {
         const b = e.target.closest("[data-m]"); if (!b) return;
-        $("#cvIn", el).value = toCase($("#cvIn", el).value, b.dataset.m);
+        mode = b.dataset.m;
         $("#cvSeg", el).querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+        paint();
       };
-      $("#cvCopy", el).onclick = () => copy($("#cvIn", el).value);
+      $("#cvIn", el).oninput = paint;
+      paint();
     } });
 
   B.tool({ id: "tag-clean", group: "Write", title: "Hashtag and cashtag cleaner", desc: "Tidy #tags and $TICKERS in a post", icon: "hash", order: 43,
     render(root) {
-      const el = page(root, "Hashtag and cashtag cleaner", "Uppercases cashtags, removes repeated tags and can strip hashtags.");
+      const el = page(root, "Hashtag and cashtag cleaner", `Uppercases cashtags, removes repeated tags and can strip hashtags. ${LOCAL}`);
       const o = { upper: true, dedupe: true, noHash: false };
-      el.innerHTML = `${LOCAL}<div class="card">
-        <div class="field"><label for="tcIn">Text</label><textarea class="input" id="tcIn" style="min-height:140px" placeholder="Paste a post with #tags or $tickers"></textarea></div>
+      el.innerHTML = `<div class="card">${textField("tcIn", "Paste a post with #tags or $tickers")}
         <div class="wr-opts"><label class="check"><input type="checkbox" data-o="upper" checked>Uppercase cashtags ($wif → $WIF)</label>
         <label class="check"><input type="checkbox" data-o="dedupe" checked>Remove repeated tags</label>
         <label class="check"><input type="checkbox" data-o="noHash">Remove all hashtags</label></div></div>
         <div id="tcOut"></div>`;
       const paint = () => {
         const src = $("#tcIn", el).value, out = $("#tcOut", el);
-        if (!src.trim()) { out.innerHTML = `<div class="empty">The cleaned post appears here.</div>`; return; }
+        if (!src.trim()) { out.innerHTML = emptyRes("The cleaned post appears here."); return; }
         const t = cleanTags(src, o), tags = tagList(t);
-        out.innerHTML = `<div class="card" style="margin-top:16px"><div class="card-h"><h2>Cleaned</h2><button class="btn btn-ghost btn-sm" id="tcCopy">${icon("copy")}Copy</button></div>
-          <div class="wr-out">${esc(t)}</div><div class="wr-meta" style="margin-top:10px">${countLine(t, 280)}<span class="dim">${tags.length ? esc(tags.join(" ")) : "No tags left"}</span></div></div>`;
+        out.innerHTML = resCard("Cleaned post", "", act("tcCopy", "copy", "Copy") + act("tcDl", "download", "Download"),
+          `<div class="wr-out">${esc(t)}</div><div class="wr-meta">${countLine(t, 280)}<span class="dim">${tags.length ? esc(tags.join(" ")) : "No tags left"}</span></div>`);
         $("#tcCopy", out).onclick = () => copy(t);
+        $("#tcDl", out).onclick = () => download(t, "post.txt");
       };
       $("#tcIn", el).oninput = paint;
       el.querySelectorAll("[data-o]").forEach((c) => (c.onchange = () => { o[c.dataset.o] = c.checked; paint(); }));

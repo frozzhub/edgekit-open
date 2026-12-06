@@ -18,41 +18,11 @@
     document.head.append(s);
   }));
 
-  // Layout only; colours come from the shared variables.
-  if (!document.getElementById("mt-css")) {
-    const st = document.createElement("style");
-    st.id = "mt-css";
-    st.textContent = `
-#mtForm [hidden],.mt-adv [hidden]{display:none!important}
-.mt-top{display:grid;grid-template-columns:112px minmax(0,1fr);gap:16px;margin-bottom:14px}
-.mt-top .field:last-child{margin-bottom:0}
-.mt-drop{position:relative;width:112px;height:112px;border-radius:var(--r);border:1px dashed var(--line2);background:var(--panel2);display:grid;place-items:center;text-align:center;cursor:pointer;overflow:hidden;color:var(--muted);font-size:12px;padding:8px}
-.mt-drop:focus-within,.mt-drop.over{border-color:var(--accent)}
-.mt-drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
-.mt-drop img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.mt-drop .i{display:block;margin:0 auto 6px}
-.mt-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
-.mt-names{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:10px}
-.mt-count{float:right}
-.mt-unit{position:relative;min-width:0}
-.mt-unit .input{padding-right:var(--pad,56px)}
-.mt-unit span{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:13px;pointer-events:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mt-seg{margin-bottom:10px;flex-wrap:wrap}
-.mt-more{display:flex;align-items:center;gap:6px;width:100%;justify-content:space-between;padding:4px 0;color:var(--soft);font-size:13px;font-weight:500}
-.mt-more .i{transition:transform .15s}.mt-more[aria-expanded="true"] .i{transform:rotate(180deg)}
-.mt-adv h3{font-size:12.5px;color:var(--faint);font-weight:500;margin:16px 0 8px}
-.mt-adv h3:first-child{margin-top:8px}
-.mt-preview{padding:10px 12px;border-radius:8px;background:var(--g1);font-size:13px;color:var(--soft);margin-bottom:14px}
-.mt-preview .kv{padding:3px 0}
-.mt-done{display:flex;gap:14px;align-items:center;margin-bottom:14px}
-.mt-done img{width:56px;height:56px;border-radius:var(--r-sm);object-fit:cover;flex:none}
-.mt-pos{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
-.mt-pos:first-of-type{border-top:0}
-.mt-pos .row-main{min-width:0;flex:1}
-.mt-tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;background:var(--g2);color:var(--soft);margin-left:6px;vertical-align:1px}
-@media (max-width:520px){.mt-top{grid-template-columns:1fr}.mt-drop{width:100%;height:auto;aspect-ratio:1/1;max-width:180px}.mt-names{grid-template-columns:minmax(0,1fr) 96px}.mt-2{grid-template-columns:1fr}}`;
-    document.head.append(st);
-  }
+  // No styles of its own: the form, review, done and claim pieces use the shared ln-* classes from tools/launch.js.
+  const costBlock = (label, lamports) => `<div class="ln-cost"><span class="label">${label}</span><div class="big">${lamports ? `${fmt.sol(lamports, 6)} SOL` : "–"}</div></div>`;
+  const perm = (what) => `<div class="notice warn">${icon("circle-alert")}<div><b>Launching is permanent.</b> ${what}</div></div>`;
+  const fine = (text) => `<details class="ln-fine"><summary>About these fees${icon("chevron-down")}</summary><p>${text}</p></details>`;
+  const why = (t) => esc(String(t ?? "").replace(/\.$/, "")); // an error message inside brackets loses its own full stop
 
   async function upload(file) {
     const fd = new FormData(); fd.append("file", file);
@@ -78,7 +48,7 @@
   const pctBps = (text) => { const t = String(text ?? "").trim(); if (!/^\d{1,3}(\.\d{0,2})?$/.test(t)) return null; const [w, f = ""] = t.split("."); return Number(w) * 100 + Number((f + "00").slice(0, 2)); };
   const bpsText = (b) => `${(b / 100).toFixed(2).replace(/\.?0+$/, "")}%`;
   const meteoraPool = (pool) => `https://app.meteora.ag/dammv2/${encodeURIComponent(pool)}`;
-  const seg = (id, opts, on) => `<div class="seg mt-seg" id="${id}" role="group">${opts.map(([v, t]) => `<button type="button" data-v="${v}" class="${v === on ? "on" : ""}" aria-pressed="${v === on}">${t}</button>`).join("")}</div>`;
+  const seg = (id, opts, on, cls = "ln-wrap") => `<div class="seg ${cls}" id="${id}" role="group">${opts.map(([v, t]) => `<button type="button" data-v="${v}" class="${v === on ? "on" : ""}" aria-pressed="${v === on}">${t}</button>`).join("")}</div>`;
   const onSeg = (root, id, fn) => { $(`#${id}`, root).onclick = (e) => { const b = e.target.closest("button"); if (!b) return; root.querySelectorAll(`#${id} button`).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); fn(b.dataset.v); }; };
 
   // ---------------- launch ----------------
@@ -95,22 +65,22 @@
         <p class="page-sub">Make a coin and open its Meteora pool from your own wallet, or open a pool for a coin you hold. You sign everything.</p>
         <div class="tool-narrow">
           <div id="mtNo" hidden></div>
-          <form class="card" id="mtForm" novalidate>
-            ${seg("mtKind", [["new", "New coin"], ["have", "Coin I have"]], s.kind)}
+          <form class="card ln-form" id="mtForm" novalidate>
+            <div class="field">${seg("mtKind", [["new", "New coin"], ["have", "Coin I have"]], s.kind, "full")}</div>
             <div id="mtNew">
-              <div class="mt-top">
-                <label class="mt-drop" id="mtDrop"><input type="file" id="mtFile" accept="${TYPES.join(",")}" aria-label="Coin image"><div id="mtDropTxt">${icon("image-plus")}Drop an image or choose one</div></label>
+              <div class="ln-top">
+                <label class="ln-drop" id="mtDrop"><input type="file" id="mtFile" accept="${TYPES.join(",")}" aria-label="Coin image"><div id="mtDropTxt">${icon("image-plus")}Add image</div></label>
                 <div>
-                  <div class="mt-names">
+                  <div class="ln-names">
                     <div class="field"><label for="mtName">Name</label><input class="input" id="mtName" maxlength="32" autocomplete="off" placeholder="Coin name"></div>
                     <div class="field"><label for="mtSym">Ticker</label><input class="input mono" id="mtSym" maxlength="10" autocomplete="off" placeholder="TICKER"></div>
                   </div>
-                  <p class="note" style="margin:0">PNG, JPG, WebP or GIF, up to 2 MB.</p>
+                  <div class="note">PNG, JPG, WebP or GIF, up to 2 MB. Square works best.</div>
                 </div>
               </div>
-              <div class="field"><label for="mtDesc">Description <span class="mt-count dim num" id="mtCount">0/500</span></label><textarea class="input" id="mtDesc" maxlength="500" placeholder="What's the coin about? (optional)"></textarea></div>
+              <div class="field"><label for="mtDesc">Description (optional) <span class="ln-count dim num" id="mtCount"></span></label><textarea class="input" id="mtDesc" maxlength="500" placeholder="What's the coin about?"></textarea></div>
               <button type="button" class="btn btn-ghost btn-sm" id="mtLinksBtn">${icon("link")}Add links</button>
-              <div id="mtLinks" hidden style="margin-top:6px">
+              <div id="mtLinks" hidden class="ln-links">
                 <div class="field"><label for="mtX">X</label><input class="input" id="mtX" inputmode="url" placeholder="https://x.com/…" autocomplete="off"></div>
                 <div class="field"><label for="mtTg">Telegram</label><input class="input" id="mtTg" inputmode="url" placeholder="https://t.me/…" autocomplete="off"></div>
                 <div class="field"><label for="mtWeb">Website</label><input class="input" id="mtWeb" inputmode="url" placeholder="https://…" autocomplete="off"></div>
@@ -121,30 +91,30 @@
             </div>
             <div class="sep"></div>
             <div class="field">
-              <label>Quote token</label>
+              <label for="mtQuoteQ">Quote token</label>
               <div class="chips" id="mtQuotes"></div>
-              <input class="input mono" id="mtQuoteQ" placeholder="Or paste any token address" autocomplete="off" spellcheck="false" aria-label="Quote token address" style="margin-top:8px">
+              <input class="input mono" id="mtQuoteQ" placeholder="Or paste any token address" autocomplete="off" spellcheck="false" aria-label="Quote token address">
               <div class="note" id="mtQuoteNote">Your coin trades against SOL.</div>
             </div>
             <div class="field">
               <label>How the pool starts</label>
-              ${seg("mtStart", [["coins", "Coins only"], ["both", "Coins + quote"]], s.start)}
+              ${seg("mtStart", [["coins", "Coins only"], ["both", "Coins + quote"]], s.start, "full")}
               <div class="note" id="mtStartNote"></div>
             </div>
-            <div class="mt-2">
-              <div class="field"><label for="mtAmt">Coins into the pool <span class="mt-count dim num" id="mtBaseBal"></span></label><div class="mt-unit"><input class="input num" id="mtAmt" inputmode="decimal" autocomplete="off"><span id="mtAmtU">coins</span></div></div>
-              <div class="field" id="mtPriceF"><label for="mtPrice">Start price</label><div class="mt-unit"><input class="input num" id="mtPrice" inputmode="decimal" placeholder="0.0000001" autocomplete="off"><span id="mtPriceU">SOL</span></div></div>
-              <div class="field" id="mtQAmtF" hidden><label for="mtQAmt">Quote into the pool <span class="mt-count dim num" id="mtQuoteBal"></span></label><div class="mt-unit"><input class="input num" id="mtQAmt" inputmode="decimal" placeholder="1" autocomplete="off"><span id="mtQAmtU">SOL</span></div></div>
+            <div class="ln-two">
+              <div class="field"><label for="mtAmt">Coins into the pool <span class="ln-count dim num" id="mtBaseBal"></span></label><div class="ln-unit"><input class="input num" id="mtAmt" inputmode="decimal" autocomplete="off"><span id="mtAmtU">coins</span></div></div>
+              <div class="field" id="mtPriceF"><label for="mtPrice">Start price</label><div class="ln-unit"><input class="input num" id="mtPrice" inputmode="decimal" placeholder="0.0000001" autocomplete="off"><span id="mtPriceU">SOL</span></div></div>
+              <div class="field" id="mtQAmtF" hidden><label for="mtQAmt">Quote into the pool <span class="ln-count dim num" id="mtQuoteBal"></span></label><div class="ln-unit"><input class="input num" id="mtQAmt" inputmode="decimal" placeholder="1" autocomplete="off"><span id="mtQAmtU">SOL</span></div></div>
             </div>
-            <div class="field"><label for="mtFee">Trading fee</label><div class="mt-unit" style="--pad:30px"><input class="input num" id="mtFee" inputmode="decimal" value="1" autocomplete="off"><span>%</span></div><div class="note" id="mtFeeNote">Every trade pays this. It goes to whoever holds the pool position: you.</div></div>
-            <div class="mt-preview" id="mtPrev" aria-live="polite">Enter the amounts to see the pool.</div>
-            <button type="button" class="mt-more" id="mtAdvBtn" aria-expanded="false" aria-controls="mtAdv">Advanced${icon("chevron-down")}</button>
-            <div class="mt-adv" id="mtAdv" hidden>
-              <h3>Fee schedule</h3>
+            <div class="field"><label for="mtFee">Trading fee</label><div class="ln-unit" style="--pad:30px"><input class="input num" id="mtFee" inputmode="decimal" value="1" autocomplete="off"><span>%</span></div><div class="note" id="mtFeeNote">Every trade pays this. It goes to whoever holds the pool position: you.</div></div>
+            <div class="ln-preview" id="mtPrev" aria-live="polite">Enter the amounts to see the pool.</div>
+            <button type="button" class="ln-fold" id="mtAdvBtn" aria-expanded="false" aria-controls="mtAdv">${icon("sliders-horizontal")}<span>Advanced</span><span class="ln-fold-sub">Fee schedule, price range, opening, lock, token</span>${icon("chevron-down")}</button>
+            <div class="ln-adv-body" id="mtAdv" hidden>
+              <h3 class="ln-h">Fee schedule</h3>
               ${seg("mtSched", [["none", "Fixed"], ["time", "Falls over time"], ["mcap", "Falls as price rises"]], s.sched)}
               <div id="mtSchedBox" hidden>
-                <div class="mt-2">
-                  <div class="field"><label for="mtEndFee">Ending fee</label><div class="mt-unit" style="--pad:30px"><input class="input num" id="mtEndFee" inputmode="decimal" value="0.25"><span>%</span></div></div>
+                <div class="ln-two">
+                  <div class="field"><label for="mtEndFee">Ending fee</label><div class="ln-unit" style="--pad:30px"><input class="input num" id="mtEndFee" inputmode="decimal" value="0.25"><span>%</span></div></div>
                   <div class="field"><label for="mtSteps">Steps</label><input class="input num" id="mtSteps" inputmode="numeric" value="10"></div>
                   <div class="field" id="mtStepF"><label for="mtStep" id="mtStepL">Each step lasts (minutes)</label><input class="input num" id="mtStep" inputmode="numeric" value="6"></div>
                   <div class="field" id="mtMultF" hidden><label for="mtMult">Fee bottoms out at price ×</label><input class="input num" id="mtMult" inputmode="decimal" value="10"></div>
@@ -153,40 +123,40 @@
                 ${seg("mtCurve", [["linear", "Linear"], ["exponential", "Exponential"]], s.curve)}
                 <div class="note" id="mtSchedNote"></div>
               </div>
-              <label class="check" style="margin-top:12px"><input type="checkbox" id="mtDyn"><span>Dynamic fee: add up to 20% more fee when the price swings</span></label>
-              <div class="field" id="mtDynF" hidden style="margin-top:10px"><label for="mtDynMove">Price move that counts as a swing</label><div class="mt-unit" style="--pad:30px"><input class="input num" id="mtDynMove" inputmode="decimal" value="15"><span>%</span></div><div class="note">0.01% to 15%. Meteora's default is 15%.</div></div>
-              <h3>Fees paid in</h3>
+              <label class="check"><input type="checkbox" id="mtDyn"><span>Dynamic fee: add up to 20% more fee when the price swings</span></label>
+              <div class="field" id="mtDynF" hidden><label for="mtDynMove">Price move that counts as a swing</label><div class="ln-unit" style="--pad:30px"><input class="input num" id="mtDynMove" inputmode="decimal" value="15"><span>%</span></div><div class="note">0.01% to 15%. Meteora's default is 15%.</div></div>
+              <h3 class="ln-h">Fees paid in</h3>
               ${seg("mtCollect", [["both", "Both tokens"], ["quote", "Quote only"], ["compound", "Compounding"]], s.collect)}
-              <div class="field" id="mtCompF" hidden><label for="mtComp">Share of fees added back to the pool</label><div class="mt-unit" style="--pad:30px"><input class="input num" id="mtComp" inputmode="decimal" value="50"><span>%</span></div></div>
+              <div class="field" id="mtCompF" hidden><label for="mtComp">Share of fees added back to the pool</label><div class="ln-unit" style="--pad:30px"><input class="input num" id="mtComp" inputmode="decimal" value="50"><span>%</span></div></div>
               <div class="note" id="mtCollectNote"></div>
               <div id="mtRangeBox">
-                <h3>Price range</h3>
+                <h3 class="ln-h">Price range</h3>
                 <label class="check"><input type="checkbox" id="mtFull" checked><span id="mtFullL">Full range (any price)</span></label>
-                <div class="mt-2" id="mtRange" hidden style="margin-top:10px">
-                  <div class="field" id="mtMinF"><label for="mtMin">Lowest price</label><div class="mt-unit"><input class="input num" id="mtMin" inputmode="decimal" autocomplete="off"><span class="mt-qu">SOL</span></div></div>
-                  <div class="field"><label for="mtMax">Highest price</label><div class="mt-unit"><input class="input num" id="mtMax" inputmode="decimal" autocomplete="off"><span class="mt-qu">SOL</span></div></div>
+                <div class="ln-two" id="mtRange" hidden>
+                  <div class="field" id="mtMinF"><label for="mtMin">Lowest price</label><div class="ln-unit"><input class="input num" id="mtMin" inputmode="decimal" autocomplete="off"><span class="mt-qu">SOL</span></div></div>
+                  <div class="field"><label for="mtMax">Highest price</label><div class="ln-unit"><input class="input num" id="mtMax" inputmode="decimal" autocomplete="off"><span class="mt-qu">SOL</span></div></div>
                 </div>
               </div>
-              <h3>Trading opens</h3>
+              <h3 class="ln-h">Trading opens</h3>
               ${seg("mtOpen", [["now", "When the pool lands"], ["time", "At a time"], ["slot", "At a slot"]], s.open)}
               <div class="field" id="mtOpenF" hidden><input class="input num" id="mtOpenAt" autocomplete="off" aria-label="Opening time or slot"><div class="note" id="mtOpenNote"></div></div>
-              <h3>Your pool position</h3>
+              <h3 class="ln-h">Your pool position</h3>
               ${seg("mtLock", [["keep", "Keep it"], ["lock", "Lock forever"]], s.lock)}
               <div class="note" id="mtLockNote"></div>
               <div id="mtTokAdv">
-                <h3>The coin</h3>
-                <div class="mt-2">
+                <h3 class="ln-h">The coin</h3>
+                <div class="ln-two">
                   <div class="field"><label for="mtSupply">Supply</label><input class="input num" id="mtSupply" inputmode="numeric" value="1000000000"></div>
                   <div class="field"><label for="mtDec">Decimals</label><input class="input num" id="mtDec" inputmode="numeric" value="6"></div>
                 </div>
                 ${seg("mtTp", [["spl", "SPL Token"], ["t22", "Token-2022"]], s.tp)}
-                <label class="check" style="margin-top:6px"><input type="checkbox" id="mtRevoke" checked><span>Turn off minting after the supply is made (nobody can ever mint more)</span></label>
-                <label class="check" style="margin-top:8px"><input type="checkbox" id="mtMutable"><span>Keep the name, ticker and image editable by you</span></label>
+                <label class="check"><input type="checkbox" id="mtRevoke" checked><span>Turn off minting after the supply is made (nobody can ever mint more)</span></label>
+                <label class="check"><input type="checkbox" id="mtMutable"><span>Keep the name, ticker and image editable by you</span></label>
               </div>
             </div>
             <div class="sep"></div>
             <div id="mtAct"></div>
-            <p class="note" style="margin:10px 0 0">You'll see the exact cost from a test run before you sign. Launching is permanent.</p>
+            <p class="note ln-after">You'll see the exact cost from a test run before you sign. Launching is permanent.</p>
           </form>
         </div>`;
       const f = $("#mtForm", root), q = (id) => $(`#${id}`, root);
@@ -205,7 +175,7 @@
       drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
       drop.ondragleave = () => drop.classList.remove("over");
       drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); setFile(e.dataTransfer.files[0]); };
-      q("mtDesc").oninput = (e) => (q("mtCount").textContent = `${e.target.value.length}/500`);
+      q("mtDesc").oninput = (e) => (q("mtCount").textContent = e.target.value.length ? `${e.target.value.length}/500` : "");
       q("mtLinksBtn").onclick = () => { s.links = !s.links; q("mtLinks").hidden = !s.links; q("mtLinksBtn").innerHTML = s.links ? `${icon("minus")}Hide links` : `${icon("link")}Add links`; };
       q("mtSym").oninput = () => { paintUnits(); preview(); };
       q("mtSupply").oninput = q("mtDec").oninput = () => { if (s.kind === "new" && !q("mtAmt").dataset.touched) q("mtAmt").value = q("mtSupply").value; preview(); };
@@ -238,7 +208,7 @@
       let qSeq = 0;
       function paintQuotes() {
         const list = [SOL, USDC, ...(s.quote.mint !== SOL.mint && s.quote.mint !== USDC.mint ? [s.quote] : [])];
-        q("mtQuotes").innerHTML = list.map((t) => `<button type="button" class="chip ${t.mint === s.quote.mint ? "on" : ""}" aria-pressed="${t.mint === s.quote.mint}" data-m="${esc(t.mint)}">${esc(t.symbol)}</button>`).join("");
+        q("mtQuotes").innerHTML = list.map((t) => `<button type="button" class="chip ln-q ${t.mint === s.quote.mint ? "on" : ""}" aria-pressed="${t.mint === s.quote.mint}" data-m="${esc(t.mint)}"><b>${esc(t.symbol)}</b>${t.mint === SOL.mint || t.mint === USDC.mint ? "" : `<span class="dim mono">${esc(fmt.short(t.mint))}</span>`}</button>`).join("");
         q("mtQuoteNote").textContent = `Your coin trades against ${s.quote.symbol}.${s.quote.mint === SOL.mint || s.quote.mint === USDC.mint ? "" : ` Check ${fmt.short(s.quote.mint)} is the token you meant: any token can copy a name.`}`;
       }
       q("mtQuotes").onclick = (e) => { const c = e.target.closest("[data-m]"); if (!c) return; s.quote = [SOL, USDC].find((t) => t.mint === c.dataset.m) || s.quote; q("mtQuoteQ").value = ""; ++qSeq; qPend = null; paintQuotes(); paintUnits(); paintBalances(); preview(); };
@@ -410,7 +380,7 @@
       loadLib().then(async (lib) => { s.mint = await lib.newMint(); s.nft = await lib.newMint(); preview(); }).catch((e) => {
         if (!B.alive(root)) return;
         const no = q("mtNo"); no.hidden = false;
-        no.innerHTML = `<div class="notice" style="margin-bottom:14px">${icon("circle-alert")}<div>${/helper/.test(e?.message) ? esc(e.message) : "This browser can't make the coin's address key (it needs Ed25519 in WebCrypto). Use a current Chrome, Edge, Firefox or Safari."}</div></div>`;
+        no.innerHTML = `<div class="notice err">${icon("circle-alert")}<div>${/helper/.test(e?.message) ? esc(e.message) : "This browser can't make the coin's address key (it needs Ed25519 in WebCrypto). Use a current Chrome, Edge, Firefox or Safari."}</div></div>`;
         f.hidden = true;
       });
 
@@ -509,62 +479,73 @@
       : `${bpsText(sm.startFeeBps)} falling to ${bpsText(sm.endFeeBps)} in ${sm.periods} ${sm.curve} steps ${sm.scheduler === "time" ? `of ${sm.periodLength} ${sm.activationType === "slot" ? "slots" : "seconds"}` : `as the price rises to ${sm.priceMultiple}x`}`;
     const opens = sm.activationPoint == null ? "When the pool lands" : sm.activationType === "slot" ? `Slot ${sm.activationPoint}` : new Date(sm.activationPoint * 1000).toLocaleString();
     const kv = (k, v) => `<div class="kv"><span>${k}</span><span class="num">${v}</span></div>`;
-    return `${fresh ? `${kv("Coin", `${esc(sm.name)} <span class="mono">${esc(sm.symbol)}</span>`)}
+    const kt = (k, v) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`; // words rather than figures
+    return `<div class="ln-review">
+      ${costBlock(fresh ? "SOL for the coin (test run)" : "Leaves your wallet (test run)", sm.costLamports)}
+      ${fresh ? `${kt("Coin", `${esc(sm.name)} <span class="mono">${esc(sm.symbol)}</span>`)}
       ${kv("Supply", `${esc(fmt.units(sm.supply, sm.decimals, sm.decimals))} (${sm.decimals} decimals, ${sm.token2022 ? "Token-2022" : "SPL Token"})`)}
-      ${kv("Minting", sm.revokeMint ? "Off for good after the supply is made" : "<span class=\"down\">Stays on: you can mint more</span>")}
-      ${kv("Name, ticker, image", sm.mutable ? "Editable by you" : "Locked")}` : kv("Coin", `${esc(base.symbol)} ${B.copyBtn(sm.mint)}`)}
+      ${kt("Minting", sm.revokeMint ? "Off for good after the supply is made" : "<span class=\"down\">Stays on: you can mint more</span>")}
+      ${kt("Name, ticker, image", sm.mutable ? "Editable by you" : "Locked")}` : kt("Coin", `${esc(base.symbol)} ${B.copyBtn(sm.mint)}`)}
       ${kv("Quote token", `${esc(quote.symbol)}${quote.mint === SOL.mint || quote.mint === USDC.mint ? "" : " " + B.copyBtn(quote.mint)}`)}
       ${kv("You put in", `${esc(amt(sm.tokenA, base, base.decimals))} ${esc(base.symbol)}${sm.pricing === "price" && sm.tokenB === "1" ? "" : ` + ${esc(amt(sm.tokenB, quote, quote.decimals))} ${esc(quote.symbol)}`}`)}
       ${kv("Start price", `${esc(sm.price)} ${esc(quote.symbol)}`)}
-      ${kv("Price range", sm.minPrice || sm.maxPrice ? `${esc(sm.minPrice || "0")} to ${esc(sm.maxPrice || "any")} ${esc(quote.symbol)}` : "Any price")}
-      ${kv("Trading fee", esc(sched))}
-      ${sm.dynamic ? kv("Dynamic fee", "On") : ""}
-      ${kv("Fees paid in", esc(coll))}
-      ${kv("Trading opens", esc(opens))}
-      ${kv("Your position", sm.lock ? "<span class=\"down\">Locked forever</span>" : "Kept (position NFT)")}
-      ${kv(fresh ? "SOL for the coin (test run)" : "Leaves your wallet (test run)", sm.costLamports ? `${fmt.sol(sm.costLamports, 6)} SOL` : "–")}
+      ${sm.minPrice || sm.maxPrice ? kv("Price range", `${esc(sm.minPrice || "0")} to ${esc(sm.maxPrice || "any")} ${esc(quote.symbol)}`) : kt("Price range", "Any price")}
+      ${kt("Trading fee", esc(sched))}
+      ${sm.dynamic ? kt("Dynamic fee", "On") : ""}
+      ${kt("Fees paid in", esc(coll))}
+      ${kt("Trading opens", esc(opens))}
+      ${kt("Your position", sm.lock ? "<span class=\"down\">Locked forever</span>" : "Kept (position NFT)")}
       ${fresh ? `<div class="note">The pool is a second transaction, sent right after the coin is made, plus about 0.02 SOL of rent for the pool's accounts. Until it lands, nobody can trade the coin.</div>` : ""}
       ${sm.tokenB === "1" && sm.pricing === "price" ? `<div class="note">Meteora takes 1 smallest unit of ${esc(quote.symbol)} to open a coins-only pool.</div>` : ""}
       <div class="note">Each coin and quote pair gets one pool like this on Meteora.</div>
-      <div class="note" style="margin-top:8px"><b>Launching is permanent.</b> The quote, price, range, fees, opening time${sm.lock ? ", the lock" : ""}${fresh ? ", supply and minting" : ""} can't be changed.</div>`;
+      ${perm(`The quote, price, range, fees, opening time${sm.lock ? ", the lock" : ""}${fresh ? ", supply and minting" : ""} can't be changed.`)}
+    </div>`;
   }
 
   function done(root, c) {
     if (c.coinErr) return coinUnknown(root, c);
     const okPool = !c.poolErr;
+    const tag = okPool ? (c.activationPoint == null ? ["ok", "Live"] : ["info", "Opens later"]) : c.poolErr.unknown ? ["warn", "Not confirmed"] : ["err", "Pool not open"];
     root.innerHTML = `
       <h1 class="page-h">${okPool ? "Pool open" : "Coin made"}</h1>
       <p class="page-sub">${okPool ? (c.activationPoint == null ? "It's trading on Meteora now." : "It opens for trading at the time you set.") : "The coin is in your wallet. Its pool isn't open yet."}</p>
       <div class="tool-narrow">
-        <div class="card">
-          ${c.image ? `<div class="mt-done"><img src="${esc(c.image)}" alt=""><div><div class="row-name">${esc(c.name)}</div><div class="row-sub mono">${esc(c.symbol)}</div></div></div>` : ""}
+        <div class="card ln-card">
+          ${head(c, `<span class="tag ${tag[0]}" id="mtDoneTag">${tag[1]}</span>`)}
           <div class="kv"><span>Coin address</span>${B.copyBtn(c.mint)}</div>
+          ${c.quote ? `<div class="kv"><span>Quote token</span><span>${esc(c.quote.symbol)}</span></div>` : ""}
           <div class="kv"><span>Pool</span><span id="mtPoolRow">${okPool ? B.copyBtn(c.pool) : c.poolErr.unknown ? "Not confirmed yet" : "<span class=\"down\">Not open</span>"}</span></div>
           <div class="kv"><span>Your position</span><span>${c.lock ? "Locked forever" : "Position NFT in your wallet"}</span></div>
           <div id="mtPoolNote">${!c.poolErr ? "" : c.poolErr.unknown
-            ? `<div class="notice" style="margin:8px 0">${icon("circle-alert")}<div>The pool was sent but isn't confirmed yet, and it may still land. Don't open it again until you've checked your wallet's activity.${c.poolErr.sig ? ` <a href="${esc(B.solscan(c.poolErr.sig))}" target="_blank" rel="noopener">View it</a>` : ""}</div></div>`
-            : `<div class="notice" style="margin:8px 0">${icon("circle-alert")}<div>The pool didn't open (${esc(c.poolErr.text)}). Your coins are in your wallet. <div style="margin-top:10px"><button class="btn btn-sm" id="mtRetry">${icon("droplets")}Open the pool</button></div></div></div>`}</div>
+            ? `<div class="notice warn">${icon("circle-alert")}<div>The pool was sent but isn't confirmed yet, and it may still land. Don't open it again until you've checked your wallet's activity.${c.poolErr.sig ? ` <a href="${esc(B.solscan(c.poolErr.sig))}" target="_blank" rel="noopener">View it</a>` : ""}</div></div>`
+            : `<div class="notice err">${icon("circle-alert")}<div>The pool didn't open (${why(c.poolErr.text)}). Your coins are in your wallet.<div class="ln-retry"><button class="btn btn-sm" id="mtRetry">${icon("droplets")}Open the pool</button></div></div></div>`}</div>
           <div class="sep"></div>
           <div class="links">
             ${okPool ? `<a class="btn btn-sm" href="${esc(meteoraPool(c.pool))}" target="_blank" rel="noopener">${icon("external-link")}Meteora</a>` : ""}
             <a class="btn btn-ghost btn-sm" href="#/coin/${esc(c.mint)}">${icon("coins")}Coin page</a>
             <a class="btn btn-ghost btn-sm" href="${esc(B.solscan(c.poolSig || c.tokenSig))}" target="_blank" rel="noopener">${icon("external-link")}Transaction</a>
-            <a class="btn btn-ghost btn-sm" href="#/meteora-claim">${icon("hand-coins")}Claim fees</a>
+            <a class="btn btn-ghost btn-sm" href="#/meteora" id="mtAgain">${icon("plus")}Launch another</a>
           </div>
         </div>
       </div>`;
+    $("#mtAgain", root).onclick = (e) => { e.preventDefault(); B.render(); };
     // The coin landed but its pool didn't: rebuild the pool for the coin now in the wallet.
     const retry = $("#mtRetry", root);
     if (retry) retry.onclick = () => { location.hash = `#/meteora/${encodeURIComponent(c.mint)}`; };
     if (c.poolErr?.unknown && c.poolErr.sig && B.watch) B.watch(c.poolErr.sig).then(() => {
       if (!B.alive(root)) return;
       $("#mtPoolRow", root).innerHTML = B.copyBtn(c.pool); $("#mtPoolNote", root).innerHTML = "";
+      Object.assign($("#mtDoneTag", root), { className: "tag ok", textContent: "Pool open" });
     }, (e) => {
       if (!B.alive(root) || e?.unknown) return;
       $("#mtPoolRow", root).innerHTML = "<span class=\"down\">Not open</span>";
-      $("#mtPoolNote", root).innerHTML = `<div class="notice" style="margin:8px 0">${icon("circle-alert")}<div>The pool didn't open (${esc(e.message)}). Your coins are in your wallet; open its pool from "Coin I have".</div></div>`;
+      $("#mtPoolNote", root).innerHTML = `<div class="notice err">${icon("circle-alert")}<div>The pool didn't open (${why(e.message)}). Your coins are in your wallet; open its pool from "Coin I have".</div></div>`;
+      Object.assign($("#mtDoneTag", root), { className: "tag err", textContent: "Pool not open" });
     });
   }
+
+  // The done card's head: the new coin's image, name and ticker, or the pair for a pool on a coin you hold.
+  const head = (c, tag) => `<div class="ln-done">${c.image ? `<img src="${esc(c.image)}" alt="">` : ""}<div class="row-main"><div class="row-name">${esc(c.image ? c.name : `${c.base?.symbol || fmt.short(c.mint)}/${c.quote?.symbol || ""}`)}</div><div class="row-sub ${c.image ? "mono" : ""}">${esc(c.image ? c.symbol : "Pool on Meteora")}</div></div>${tag}</div>`;
 
   // The coin's create was sent but has no answer yet (N3): its address, a watch, and the way on from there.
   function coinUnknown(root, c) {
@@ -573,10 +554,10 @@
       <h1 class="page-h">Not confirmed yet</h1>
       <p class="page-sub">${esc(c.name)} was sent and may still land at this address.</p>
       <div class="tool-narrow">
-        <div class="card">
-          ${c.image ? `<div class="mt-done"><img src="${esc(c.image)}" alt=""><div><div class="row-name">${esc(c.name)}</div><div class="row-sub mono">${esc(c.symbol)}</div></div></div>` : ""}
+        <div class="card ln-card">
+          ${head(c, `<span class="tag warn" id="mtDoneTag">Not confirmed</span>`)}
           <div class="kv"><span>Coin address</span>${B.copyBtn(c.mint)}</div>
-          <div id="mtCoinNote"><div class="notice" style="margin:8px 0">${icon("circle-alert")}<div>Don't launch it again until you've checked your wallet's activity: a second launch makes a second coin. If it lands, open its pool from here.</div></div></div>
+          <div id="mtCoinNote"><div class="notice warn">${icon("circle-alert")}<div>Don't launch it again until you've checked your wallet's activity: a second launch makes a second coin. If it lands, open its pool from here.</div></div></div>
           <div class="sep"></div>
           <div class="links">
             ${sig ? `<a class="btn btn-ghost btn-sm" href="${esc(B.solscan(sig))}" target="_blank" rel="noopener">${icon("external-link")}Transaction</a>` : ""}
@@ -586,10 +567,12 @@
       </div>`;
     if (sig && B.watch) B.watch(sig).then(() => {
       if (!B.alive(root)) return;
-      $("#mtCoinNote", root).innerHTML = `<div class="note" style="margin:8px 0">The coin is made and in your wallet. Its pool isn't open yet.</div>`;
+      $("#mtCoinNote", root).innerHTML = `<div class="notice ok">${icon("check")}<div>The coin is made and in your wallet. Its pool isn't open yet.</div></div>`;
+      Object.assign($("#mtDoneTag", root), { className: "tag ok", textContent: "Coin made" });
     }, (e) => {
       if (!B.alive(root) || e?.unknown) return;
-      $("#mtCoinNote", root).innerHTML = `<div class="notice" style="margin:8px 0">${icon("circle-alert")}<div>The coin wasn't made (${esc(e.message)}). <a href="#/meteora">Start again</a></div></div>`;
+      $("#mtCoinNote", root).innerHTML = `<div class="notice err">${icon("circle-alert")}<div>The coin wasn't made (${why(e.message)}). <a href="#/meteora">Start again</a></div></div>`;
+      Object.assign($("#mtDoneTag", root), { className: "tag err", textContent: "Not made" });
     });
   }
 
@@ -612,23 +595,24 @@
         body.innerHTML = `<div class="card">${B.skeleton(2)}</div>`;
         let r;
         try { await B.config(); r = await B.post("/api/meteora/positions", { wallet }); }
-        catch (e) { if (B.alive(root) && window.wallet.address === wallet) { body.innerHTML = `<div class="card"><div class="empty">${esc(e.message)}<div style="margin-top:12px"><button class="btn btn-ghost btn-sm" id="mcRetry">${icon("refresh-cw")}Try again</button></div></div></div>`; $("#mcRetry", root).onclick = paint; } return; }
+        catch (e) { if (B.alive(root) && window.wallet.address === wallet) { body.innerHTML = `<div class="notice err">${icon("circle-alert")}<div>${esc(e.message)}<div class="ln-retry"><button class="btn btn-ghost btn-sm" id="mcRetry">${icon("refresh-cw")}Try again</button></div></div></div>`; $("#mcRetry", root).onclick = paint; } return; }
         if (!B.alive(root) || window.wallet.address !== wallet) return;
         const has = (p) => p.readable && (p.feeA !== "0" || p.feeB !== "0");
         const ready = r.positions.filter(has);
         const one = (fee, shown, sym, mint) => (fee === "0" ? "" : shown == null ? `Fees in ${sym || fmt.short(mint)}` : `${shown} ${sym || fmt.short(mint)}`); // unreadable token: no amount, never "null"
-        const feeText = (p) => [one(p.feeA, p.feeAShown, p.symbolA, p.mintA), one(p.feeB, p.feeBShown, p.symbolB, p.mintB)].filter(Boolean).join(" + ") || "Nothing yet";
+        const feeText = (p) => [one(p.feeA, p.feeAShown, p.symbolA, p.mintA), one(p.feeB, p.feeBShown, p.symbolB, p.mintB)].filter(Boolean).join(" + ") || "Nothing to claim yet";
         body.innerHTML = `
-          <div class="card">
-            <span class="label">${r.positions.length ? `${r.positions.length} position${r.positions.length > 1 ? "s" : ""}` : "Positions"}</span>
-            ${r.positions.length ? r.positions.map((p) => `
-              <div class="mt-pos">
-                <div class="row-main"><div class="row-name">${esc(p.symbolA || fmt.short(p.mintA))}/${esc(p.symbolB || fmt.short(p.mintB))}${p.locked ? `<span class="mt-tag">Locked</span>` : ""}</div><div class="row-sub num">${esc(feeText(p))}</div></div>
+          <div class="card ln-card ln-claim">${r.positions.length ? `
+            <span class="label">${ready.length ? "Ready to claim" : `${r.positions.length} position${r.positions.length > 1 ? "s" : ""}`}</span>
+            ${r.positions.map((p) => `
+              <div class="ln-pos">
+                <div class="row-main"><div class="row-name">${esc(p.symbolA || fmt.short(p.mintA))}/${esc(p.symbolB || fmt.short(p.mintB))}${p.locked ? `<span class="tag">Locked</span>` : ""}</div><div class="row-sub ${has(p) ? "num" : ""}">${esc(feeText(p))}</div></div>
                 ${has(p) && !B.cfg.blocked ? `<button class="btn btn-ghost btn-sm" data-claim="${esc(p.position)}">Claim</button>` : `<a class="btn btn-ghost btn-sm" href="${esc(meteoraPool(p.pool))}" target="_blank" rel="noopener" aria-label="Open pool on Meteora">${icon("external-link")}</a>`}
-              </div>`).join("") : `<div class="empty">No Meteora DAMM v2 positions in this wallet.</div>`}
-            ${B.cfg.blocked ? `<div class="sep"></div>${B.blockedNotice()}` : ready.length > 1 ? `<div class="sep"></div><button class="btn btn-wide" id="mcAll">${icon("hand-coins")}Claim all (${Math.min(ready.length, 10)})</button>` : ""}
+              </div>`).join("")}
+            ${B.cfg.blocked ? `<div class="sep"></div>${B.blockedNotice()}` : ready.length > 1 ? `<div class="sep"></div><button class="btn btn-wide" id="mcAll">${icon("hand-coins")}Claim all (${Math.min(ready.length, 10)})</button>` : ""}` : `
+            <div class="empty">No Meteora DAMM v2 pool positions in this wallet. Pools you open with Launch on Meteora show up here.</div>`}
           </div>
-          <p class="note" style="margin-top:10px">Fees are paid to this wallet. Positions you've sold or sent away aren't shown.</p>`;
+          ${fine("Fees are paid to this wallet. Positions you've sold or sent away aren't shown.")}`;
         const claim = (btn, ids) => B.busy(btn, async (step) => {
           try {
             step("Checking…");

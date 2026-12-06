@@ -5,27 +5,31 @@
 
   if (!document.getElementById("dv-css")) document.head.insertAdjacentHTML("beforeend", `<style id="dv-css">
     .dv-stack{display:flex;flex-direction:column;gap:14px}
+    .dv-kv>span:first-child{flex:none}
     .dv-kv .num,.dv-kv .mono{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .dv-acts{display:flex;flex-direction:column;gap:10px}
     .dv-item{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)} .dv-item:last-child{border-bottom:0}
     .dv-item .i{flex:none;margin-top:2px} .dv-item b{font-weight:500} .dv-item .note{margin-top:3px}
-    .dv-ok{color:var(--up)} .dv-no{color:var(--down)} .dv-info{color:var(--muted)}
     .dv-addr{word-break:break-all;font-size:13px}
+    .dv-two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
     .dv-live{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
     .dv-live span{display:block} .dv-live .label{font-size:12px;color:var(--muted)}
-    .dv-ta{min-height:110px;resize:vertical}
+    .dv-warn{color:var(--amber)}
+    .dv-ask .field{margin:0}
+    @media (max-width:520px){.dv-two{grid-template-columns:1fr}.dv-ask .input-row{flex-wrap:wrap}.dv-ask .input-row .btn{width:100%}}
   </style>`);
 
   const page = (root, title, sub) => { root.innerHTML = `<div class="tool-narrow"><h1 class="page-h">${esc(title)}</h1><p class="page-sub">${esc(sub)}</p><div id="dv"></div></div>`; return $("#dv", root); };
-  const errBox = (msg) => `<div class="notice">${icon("circle-alert")}<div>${esc(msg)}</div></div>`;
+  // kind: err = failed or refused (red), warn = check what you typed (amber).
+  const errBox = (msg, kind = "err") => `<div class="notice ${kind}">${icon("circle-alert")}<div>${esc(msg)}</div></div>`;
   const isAddr = (v) => window.BU.isAddress(v);
   const kv = (k, v, mono) => `<div class="kv dv-kv"><span>${esc(k)}</span><span class="${mono ? "mono" : "num"}" title="${esc(v)}">${esc(v)}</span></div>`;
   const addrKv = (k, a) => `<div class="kv dv-kv"><span>${esc(k)}</span><span>${a ? copyBtn(a) : `<span class="muted">None</span>`}</span></div>`;
   function onWallet(root, fn) { window.removeEventListener("wallet", root.dvWallet); const h = (root.dvWallet = () => (alive(root) ? fn() : window.removeEventListener("wallet", h))); window.addEventListener("wallet", h); }
   // Address box that routes to #/<id>/<mint>.
   function askMint(el, id, label) {
-    el.innerHTML = `<div class="card"><div class="field"><label for="dvq">Coin address</label><div class="input-row"><input class="input mono" id="dvq" placeholder="Mint address" autocomplete="off" spellcheck="false"><button class="btn" id="dvgo">${icon("search")}${esc(label)}</button></div></div><div id="dvmsg"></div></div>`;
-    const go = () => { const v = $("#dvq", el).value.trim(); if (isAddr(v)) location.hash = `#/${id}/${v}`; else $("#dvmsg", el).innerHTML = `<p class="note" style="margin:8px 0 0">That isn't a coin address. Paste the mint address (32 to 44 letters and numbers).</p>`; };
+    el.innerHTML = `<div class="card dv-ask"><div class="field"><label for="dvq">Coin address</label><div class="input-row"><input class="input mono" id="dvq" placeholder="Paste the mint address" autocomplete="off" spellcheck="false"><button class="btn" id="dvgo">${icon("search")}${esc(label)}</button></div></div><div id="dvmsg"></div></div>`;
+    const go = () => { const v = $("#dvq", el).value.trim(); if (isAddr(v)) location.hash = `#/${id}/${v}`; else $("#dvmsg", el).innerHTML = `<p class="note dv-warn" style="margin:10px 0 0">That isn't a coin address. Paste the mint address (32 to 44 letters and numbers).</p>`; };
     $("#dvgo", el).onclick = go; $("#dvq", el).onkeydown = (e) => { if (e.key === "Enter") go(); }; $("#dvq", el).focus();
   }
   const download = (name, text) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
@@ -43,23 +47,28 @@
       catch (e) { if (alive(root)) el.innerHTML = errBox(e.message) + `<p style="margin-top:12px"><a class="muted" href="#/token-manager">Try another coin</a></p>`; return; }
       if (!alive(root)) return;
       const md = t.metadata, w = window.wallet.address;
+      const live = t.mintAuthority && t.freezeAuthority ? ["Mint and freeze authority are live", "Whoever holds them can still make more of this coin and freeze holders' coins."]
+        : t.mintAuthority ? ["Mint authority is live", "Whoever holds it can still make more of this coin."]
+        : t.freezeAuthority ? ["Freeze authority is live", "Whoever holds it can still freeze holders' coins."] : null;
       el.innerHTML = `<div class="dv-stack">
-        <div class="card"><div class="card-h"><h3>${esc(md?.name || "Unknown coin")} <span class="muted" style="font-weight:500">${esc(md?.symbol || "")}</span></h3></div>
+        ${live ? `<div class="verdict warn">${icon("circle-alert")}<div><h3>${live[0]}</h3><p>${live[1]}</p></div></div>`
+          : `<div class="verdict ok">${icon("shield-check")}<div><h3>Mint and freeze authority revoked</h3><p>No one can make more of this coin or freeze holders.</p></div></div>`}
+        <div class="card"><div class="card-h"><h3>${esc(md?.name || "Unknown coin")}${md?.symbol ? ` · ${esc(md.symbol)}` : ""}</h3></div>
           ${addrKv("Coin", t.mint)}${kv("Program", t.program)}${kv("Decimals", String(t.decimals))}${kv("Supply", fmt.units(t.supply, t.decimals, t.decimals))}
           ${addrKv("Mint authority", t.mintAuthority)}${addrKv("Freeze authority", t.freezeAuthority)}
           <div class="sep"></div>
           ${md ? `${kv("Metadata", md.source)}${addrKv("Update authority", md.updateAuthority)}${kv("Metadata can change", md.mutable == null ? "Unknown" : md.mutable ? "Yes" : "No")}${md.uri ? kv("Metadata link", md.uri, true) : ""}`
             : `<p class="note" style="margin:0">No metadata found for this coin, so wallets may show it without a name or picture.</p>`}
         </div>
-        <div class="card" id="dvact"></div>
+        <div id="dvact"></div>
         <div class="links"><a class="btn btn-ghost btn-sm" href="#/launch-check/${esc(t.mint)}">${icon("list-checks")}Launch checklist</a><a class="btn btn-ghost btn-sm" href="#/token-manager">Another coin</a></div></div>`;
       const act = $("#dvact", el);
-      if (!t.mintAuthority && !t.freezeAuthority) { act.innerHTML = `<p class="muted" style="margin:0">Both authorities are revoked. No one can make more of this coin or freeze holders.</p>`; return; }
+      if (!t.mintAuthority && !t.freezeAuthority) { act.remove(); return; } // the verdict above already says so
       if (B.cfg.blocked) { act.innerHTML = B.blockedNotice(); return; }
       if (!w) { B.needWallet(act, "revoke an authority you hold"); return; }
       const mine = [["mint", t.mintAuthority, "Revoke mint authority", "No one, you included, will ever be able to make more of this coin."], ["freeze", t.freezeAuthority, "Revoke freeze authority", "No one, you included, will ever be able to freeze holders' coins."]].filter(([, a]) => a === w);
-      if (!mine.length) { act.innerHTML = `<p class="muted" style="margin:0">Your connected wallet (<span class="mono">${esc(fmt.short(w))}</span>) doesn't hold an authority on this coin. Connect the wallet shown above to revoke it.</p>`; return; }
-      act.innerHTML = `<div class="dv-acts">${mine.map(([k, , label, why]) => `<div><button class="btn btn-wide" data-rv="${k}">${icon("shield-off")}${esc(label)}</button><p class="note" style="margin:6px 0 0">${esc(why)} This is permanent.</p></div>`).join("")}</div>`;
+      if (!mine.length) { act.innerHTML = `<div class="card"><p class="muted" style="margin:0">Your connected wallet (<span class="mono">${esc(fmt.short(w))}</span>) doesn't hold an authority on this coin. Connect the wallet shown above to revoke it.</p></div>`; return; }
+      act.innerHTML = `<div class="card dv-acts">${mine.map(([k, , label, why]) => `<div><button class="btn btn-wide" data-rv="${k}">${icon("shield-off")}${esc(label)}</button><p class="note" style="margin:6px 0 0">${esc(why)} This is permanent.</p></div>`).join("")}</div>`;
       act.querySelectorAll("[data-rv]").forEach((b) => (b.onclick = (ev) => B.busy(ev.currentTarget, async (step) => {
         const which = b.dataset.rv, name = which === "mint" ? "mint authority" : "freeze authority";
         try {
@@ -93,18 +102,18 @@
       const el = page(root, "Vanity address", "Find a wallet address with your own start or end, like a coin's name. Runs in your browser. Nothing is uploaded, and the key is never sent anywhere.");
       const V = await bv().catch((e) => { el.innerHTML = errBox(e.message); return null; }); if (!V || !alive(root)) return;
       el.innerHTML = `<div class="card">
-        <div class="grid2"><div class="field"><label for="pre">Starts with</label><input class="input mono" id="pre" autocomplete="off" spellcheck="false" maxlength="8"></div>
+        <div class="dv-two"><div class="field"><label for="pre">Starts with</label><input class="input mono" id="pre" autocomplete="off" spellcheck="false" maxlength="8"></div>
         <div class="field"><label for="suf">Ends with</label><input class="input mono" id="suf" autocomplete="off" spellcheck="false" maxlength="8"></div></div>
         <label class="check" style="margin:4px 0 12px"><input type="checkbox" id="cs" checked><span>Match upper and lower case exactly (slower)</span></label>
         <p class="note" id="est" style="margin:0 0 14px">Each character makes it about 58 times slower. 4 characters takes seconds to minutes; 6 can take hours.</p>
-        <button class="btn btn-wide" id="go">${icon("fingerprint")}Start</button><div id="out"></div></div>`;
+        <button class="btn btn-wide" id="go">${icon("fingerprint")}Find address</button><div id="out"></div></div>`;
       const pre = $("#pre", el), suf = $("#suf", el), cs = $("#cs", el), est = $("#est", el), go = $("#go", el), out = $("#out", el);
       let workers = [], timer = null, total = 0, started = 0, rate = 0, expected = 0;
-      const stop = () => { workers.forEach((w) => w.terminate()); workers = []; clearInterval(timer); timer = null; go.innerHTML = `${icon("fingerprint")}Start`; go.classList.remove("btn-ghost"); };
+      const stop = () => { workers.forEach((w) => w.terminate()); workers = []; clearInterval(timer); timer = null; go.innerHTML = `${icon("fingerprint")}Find address`; go.classList.remove("btn-ghost"); };
       const estimate = () => {
         const msg = V.validate(pre.value, suf.value, cs.checked);
-        if (msg && (pre.value || suf.value)) { est.textContent = msg; est.classList.add("dv-no"); return; }
-        est.classList.remove("dv-no");
+        if (msg && (pre.value || suf.value)) { est.textContent = msg; est.classList.add("dv-warn"); return; }
+        est.classList.remove("dv-warn");
         if (!pre.value && !suf.value) return;
         expected = V.expectedTries(pre.value, suf.value, cs.checked);
         est.textContent = `About ${fmt.num(expected)} tries on average${rate ? `, around ${dur(expected / rate)} at this speed` : ""}. It can take much longer or much less.`;
@@ -119,10 +128,12 @@
         stop();
         const secret = Uint8Array.from(f.secret); f.secret = null;
         out.innerHTML = `<div class="sep"></div>
-          <div class="notice">${icon("circle-alert")}<div>Whoever has this key controls the wallet and anything in it. Save the file somewhere safe now: we don't keep a copy, and leaving this page clears it.</div></div>
-          <div class="row" style="margin-top:12px"><div class="row-main"><div class="row-name mono dv-addr">${esc(f.address)}</div><div class="row-sub">Found after ${fmt.num(total)} tries</div></div><div class="row-r">${copyBtn(f.address, "Copy")}</div></div>
-          <div class="input-row" style="margin:14px 0;flex-wrap:wrap"><button class="btn" id="dl">${icon("download")}Download keypair JSON</button></div>
-          <p class="note" style="margin:0">The file is the 64-byte key as a number array, the format the Solana CLI uses (solana-keygen, solana config set --keypair).</p>`;
+          <div class="verdict ok">${icon("check")}<div style="min-width:0"><h3>Found after ${fmt.num(total)} tries</h3><p class="mono dv-addr">${esc(f.address)}</p><p style="margin-top:10px"><button class="btn btn-ghost btn-sm" data-copy="${esc(f.address)}">${icon("copy")}Copy address</button></p></div></div>
+          <div class="notice warn" style="margin-top:12px">${icon("circle-alert")}<div>Whoever has this key controls the wallet and anything in it. Save the file somewhere safe now: we don't keep a copy, and leaving this page clears it.</div></div>
+          <button class="btn btn-wide" id="dl" style="margin-top:14px">${icon("download")}Download keypair JSON</button>
+          <p class="note" style="margin:10px 0 0">The file is the 64-byte key as a number array, the format the Solana CLI uses (solana-keygen, solana config set --keypair).</p>`;
+        // One main button: the download. Searching again replaces this result.
+        go.innerHTML = `${icon("fingerprint")}Find another`; go.classList.add("btn-ghost");
         $("#dl", out).onclick = () => download(`${f.address}.json`, JSON.stringify(Array.from(secret)));
       };
       go.onclick = () => {
@@ -174,44 +185,49 @@
       if (mode === "verify") {
         box.innerHTML = `<div class="card">
           <div class="field"><label for="va">Wallet address</label><input class="input mono" id="va" autocomplete="off" spellcheck="false"></div>
-          <div class="field"><label for="vm">Message, exactly as signed</label><textarea class="input dv-ta" id="vm" spellcheck="false"></textarea></div>
+          <div class="field"><label for="vm">Message, exactly as signed</label><textarea class="input" id="vm" spellcheck="false"></textarea></div>
           <div class="field"><label for="vs">Signature (base58)</label><input class="input mono" id="vs" autocomplete="off" spellcheck="false"></div>
-          <button class="btn btn-wide" id="vgo">${icon("badge-check")}Verify</button><div id="vout"></div></div>`;
+          <button class="btn btn-wide" id="vgo">${icon("badge-check")}Check signature</button><div id="vout"></div></div>`;
         $("#vgo", box).onclick = async () => {
           const o = $("#vout", box);
           try {
             const ok = await verify($("#va", box).value.trim(), $("#vm", box).value, $("#vs", box).value.trim());
-            o.innerHTML = `<div class="sep"></div><p class="${ok ? "dv-ok" : "dv-no"}" style="margin:0">${icon(ok ? "check" : "x")} ${ok ? "Valid. This wallet signed this exact message." : "Not valid. The message, the signature or the address doesn't match. A single changed character or space makes it fail."}</p>`;
-          } catch (e) { o.innerHTML = `<div class="sep"></div>${errBox(e.message)}`; }
+            o.innerHTML = `<div class="sep"></div><div class="verdict ${ok ? "ok" : "err"}">${icon(ok ? "check" : "x")}<div><h3>${ok ? "Valid" : "Not valid"}</h3><p>${ok ? "This wallet signed this exact message." : "The message, the signature or the address doesn't match. A single changed character or space makes it fail."}</p></div></div>`;
+          } catch (e) { o.innerHTML = `<div class="sep"></div>${errBox(e.message, "warn")}`; }
         };
         return;
       }
       onWallet(root, () => this.render(root, arg));
       const w = B.needWallet(box, "sign a message"); if (!w) return;
       box.innerHTML = `<div class="card">
-        <div class="field"><label for="sm">Message</label><textarea class="input dv-ta" id="sm" spellcheck="false" placeholder="I own this wallet. ${esc(new Date().toISOString().slice(0, 10))}"></textarea></div>
-        <p class="note" style="margin:0 0 14px">Signing a message doesn't send a transaction or move coins, but it does prove you own this wallet to whoever has it. Only sign text you wrote or fully understand.</p>
+        <div class="field"><label for="sm">Message</label><textarea class="input" id="sm" spellcheck="false" placeholder="I own this wallet. ${esc(new Date().toISOString().slice(0, 10))}"></textarea></div>
+        <div class="notice warn" style="margin:0 0 14px">${icon("circle-alert")}<div>Signing a message doesn't send a transaction, but it proves you own this wallet to whoever has it, and some sites use a signature as a key (a private balance, an account). Only sign text you wrote or fully understand, and never share a signature someone asked you to make.</div></div>
         <button class="btn btn-wide" id="sgo">${icon("signature")}Sign with ${esc(fmt.short(w))}</button><div id="sout"></div></div>`;
       $("#sgo", box).onclick = (ev) => B.busy(ev.currentTarget, async (step) => {
         const msg = $("#sm", box).value;
-        if (!msg.trim()) return B.toast("Write a message to sign.", "err");
+        if (!msg.trim()) { $("#sout", box).innerHTML = `<div class="sep"></div>${errBox("Write a message to sign.", "warn")}`; return; }
+        // The private balance key (web/rings.js PRIVATE_ACCOUNT_MESSAGE): its signature unlocks the private balance.
+        if (/^\s*edgekit private balance/i.test(msg)) {
+          $("#sout", box).innerHTML = `<div class="sep"></div>${errBox("Not signed. This text unlocks your edgekit private balance: whoever gets its signature can take everything in it. edgekit only asks for it with the Unlock button in Private balance. If someone asked you to sign it here, it's a scam.")}`;
+          return;
+        }
         try {
           step("Approve in your wallet…");
           const sig = window.BU.b58encode(await window.wallet.signMessage(enc(msg)));
           const ok = await verify(w, msg, sig).catch(() => null);
           if (!alive(root)) return;
+          const copy = (text, label) => `<button class="btn btn-ghost btn-sm" data-copy="${esc(text)}">${icon("copy")}${esc(label)}</button>`;
           $("#sout", box).innerHTML = `<div class="sep"></div>
-            ${ok === false ? errBox("The wallet's signature didn't check out against your address. Don't share it.") : ""}
-            <div class="field"><label>Signature (base58)</label><div class="mono dv-addr">${esc(sig)}</div></div>
-            <div class="links">${copyBtn(sig, "Copy signature")}${copyBtn(JSON.stringify({ address: w, message: msg, signature: sig }), "Copy all as JSON")}</div>
-            <p class="note" style="margin:12px 0 0">Anyone can check it with the Verify tab using your address, this exact message and the signature.</p>`;
+            ${ok === false ? errBox("The wallet's signature didn't check out against your address. Don't share it.") : `<div class="verdict ok">${icon("check")}<div><h3>Signed</h3><p>Anyone can check it with the Verify tab using your address, this exact message and the signature.</p></div></div>`}
+            <div class="field" style="margin:14px 0"><label>Signature (base58)</label><div class="mono dv-addr">${esc(sig)}</div></div>
+            <div class="links">${copy(sig, "Copy signature")}${copy(JSON.stringify({ address: w, message: msg, signature: sig }), "Copy all as JSON")}</div>`;
         } catch (e) { B.fail(e); }
       });
     },
   });
 
   // ---------- launch checklist ----------
-  const MARK = { ok: ["check", "dv-ok"], no: ["x", "dv-no"], info: ["info", "dv-info"] };
+  const MARK = { ok: ["check", "up"], no: ["x", "down"], info: ["info", "muted"] };
   // Facts from the three reads → [{state, title, why, fix?}].
   function checklist(chk, tok, coin) {
     const L = [], add = (state, title, why, fix) => L.push({ state, title, why, fix });
@@ -244,8 +260,12 @@
       if (chk.status !== "fulfilled") { el.innerHTML = errBox(chk.reason?.message || "Couldn't read this coin.") + `<p style="margin-top:12px"><button class="btn btn-ghost btn-sm" id="rt">Try again</button> <a class="muted" href="#/launch-check">Another coin</a></p>`; $("#rt", el).onclick = () => this.render(root, arg); return; }
       const c = chk.value, list = checklist(c, tok.value, coin.value);
       const done = list.filter((x) => x.state === "ok").length, scored = list.filter((x) => x.state !== "info").length;
-      el.innerHTML = `<div class="dv-stack"><div class="card">
-        <div class="card-h"><h3>${esc(c.coin?.name || tok.value?.metadata?.name || "Unknown coin")}</h3><span class="num muted">${done} of ${scored}</span></div>
+      const failing = list.filter((x) => x.state === "no").map((x) => x.title);
+      el.innerHTML = `<div class="dv-stack">
+        ${done === scored ? `<div class="verdict ok">${icon("check")}<div><h3>All ${scored} checks pass</h3></div></div>`
+          : `<div class="verdict warn">${icon("circle-alert")}<div><h3>${done} of ${scored} checks pass</h3><p>Not passing: ${esc(failing.join(", "))}.</p></div></div>`}
+        <div class="card">
+        <div class="card-h"><h3>${esc(c.coin?.name || tok.value?.metadata?.name || "Unknown coin")}</h3></div>
         ${list.map((x) => `<div class="dv-item">${icon(MARK[x.state][0], MARK[x.state][1])}<div style="min-width:0"><b>${esc(x.title)}</b><div class="note">${esc(x.why)}</div>${x.fix ? `<a class="btn btn-ghost btn-sm" style="margin-top:8px" href="#/token-manager/${esc(c.mint)}">${icon("shield-off")}Fix in Token manager</a>` : ""}</div></div>`).join("")}
         </div>
         <p class="note">A reading of the chain right now, not advice.</p>

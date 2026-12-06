@@ -14,45 +14,104 @@
     document.head.append(s);
   }));
 
-  // Layout only; colours come from the shared variables.
+  // One look for the four launch tools (this file, launchlab.js, dbc.js, meteora.js): form, fold, review dialog, done
+  // screen and claim page. The other three rely on this block; index.html loads this file first. Layout only:
+  // colours come from the shared variables and classes in style.css.
   if (!document.getElementById("ln-css")) {
     const st = document.createElement("style");
     st.id = "ln-css";
     st.textContent = `
-.ln-top{display:grid;grid-template-columns:128px minmax(0,1fr);gap:16px;margin-bottom:14px}
-.ln-top .field:last-child{margin-bottom:0}
-.ln-drop{position:relative;width:128px;height:128px;border-radius:var(--r);border:1px dashed var(--line2);background:var(--panel2);display:grid;place-items:center;text-align:center;cursor:pointer;overflow:hidden;color:var(--muted);font-size:12px;padding:8px}
-.ln-drop:focus-within,.ln-drop.over{border-color:var(--accent)}
+.ln-form [hidden],.ln-card [hidden],.ln-review [hidden]{display:none!important}
+.ln-top{display:grid;grid-template-columns:112px minmax(0,1fr);gap:16px;margin-bottom:6px}
+.ln-drop{position:relative;width:112px;height:112px;border-radius:var(--r);border:1px dashed var(--line2);background:var(--g1);display:grid;place-items:center;text-align:center;cursor:pointer;overflow:hidden;color:var(--soft);font-size:12.5px;padding:8px;transition:background .15s,border-color .15s}
+.ln-drop:hover{background:var(--g2)}
+.ln-drop:focus-within,.ln-drop.over{border-color:var(--text)}
 .ln-drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .ln-drop img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .ln-drop .i{display:block;margin:0 auto 6px}
-.ln-names{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:10px}
+.ln-names{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:0 10px}
+.ln-names .field{margin-bottom:8px}
 .ln-count{float:right}
-.ln-sol{position:relative;flex:1;min-width:0}
-.ln-sol .input{padding-right:44px}
-.ln-sol span{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:13px;pointer-events:none}
-.ln-share{display:grid;grid-template-columns:minmax(0,1fr) 84px 32px;gap:8px;margin-bottom:8px;align-items:center}
-.ln-pct{position:relative}.ln-pct .input{padding-right:26px}.ln-pct span{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:13px;pointer-events:none}
-.ln-share .btn-sm{padding:0;width:32px}
-.ln-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:4px 0 10px}
-.ln-sec{margin-top:6px}
-.ln-done{display:flex;gap:14px;align-items:center;margin-bottom:14px}
-.ln-done img{width:56px;height:56px;border-radius:var(--r-sm);object-fit:cover;flex:none}
-.ln-big{font-size:28px;font-weight:600;margin:4px 0 2px}
-.ln-list{margin:8px 0 0;padding:0;list-style:none}
-.ln-sol span{max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ln-pair-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.ln-links{margin-top:12px}
+.ln-col{display:flex;flex-direction:column;gap:6px}
+.ln-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 10px}
+.ln-two>.wide{grid-column:1/-1}
+.ln-form .field>.seg:not(.full){align-self:flex-start;max-width:100%}
+.ln-wrap{flex-wrap:wrap}.ln-wrap button{flex:1 1 auto}
+.ln-form .check{padding:6px 0;margin-bottom:6px}
+.ln-form .input.mono::placeholder{font-family:var(--sans)}
+.ln-pair-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .ln-pair-top .input{flex:1;min-width:180px}
-.ln-pairs{margin-bottom:2px}
-.ln-q{display:inline-flex;align-items:center;gap:6px;padding-left:6px;max-width:100%}
-.ln-q .av{width:16px;height:16px;border-radius:4px}
+.ln-q{display:inline-flex;align-items:center;gap:6px;max-width:100%}
+.ln-q .av{width:16px;height:16px;border-radius:4px;margin-left:-4px}
 .ln-q b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ln-skel{height:28px;width:72px;border-radius:6px}
+.ln-chips{margin-top:2px}
+.ln-unit{position:relative;min-width:0}
+.ln-unit .input{padding-right:var(--pad,48px)}
+.ln-unit>span{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--soft);font-size:13px;pointer-events:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ln-preview{padding:10px 12px;border-radius:8px;background:var(--g1);font-size:13px;color:var(--soft);margin:0 0 14px}
+.ln-preview:empty{display:none}
+.ln-preview .kv{padding:3px 0}
+.ln-fold{display:flex;align-items:center;gap:8px;width:calc(100% + 20px);min-height:40px;margin:0 -10px;padding:0 10px;border-radius:8px;color:var(--text);font-size:13.5px;font-weight:500;text-align:left;cursor:pointer;list-style:none;transition:background .12s}
+.ln-fold::-webkit-details-marker{display:none}
+.ln-fold:hover{background:var(--g1)}
+.ln-fold .i{color:var(--faint)}
+.ln-fold>.i:last-child{transition:transform .15s}
+details[open]>.ln-fold>.i:last-child,.ln-fold[aria-expanded="true"]>.i:last-child{transform:rotate(180deg)}
+.ln-fold-sub{flex:1;min-width:0;color:var(--faint);font-weight:400;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ln-adv-body{padding:4px 0 2px}
+.ln-h{margin:18px 0 10px;font-size:13px;font-weight:600;line-height:1.4;color:var(--text)}
+.ln-adv-body>.ln-h:first-child{margin-top:8px}
+.ln-adv-body .seg:not(.full){margin-bottom:10px}
+.ln-after{margin:10px 0 0}
+.ln-share{display:grid;grid-template-columns:minmax(0,1fr) 84px 32px;gap:8px;margin-bottom:8px;align-items:center}
+.ln-pct{position:relative}.ln-pct .input{padding-right:26px}.ln-pct span{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--soft);font-size:13px;pointer-events:none}
+.ln-share .btn-sm{padding:0;width:32px}
+.ln-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:4px 0 10px}
+.ln-review{max-height:calc(88vh - 172px);max-height:calc(88dvh - 172px);overflow-y:auto;overscroll-behavior:contain;margin:0 -22px;padding:8px 22px 10px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--text)}
+.ln-cost{padding:4px 0 12px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.ln-cost .label{display:block;margin-bottom:2px}
+.ln-review .kv>span:first-child,.ln-card .kv>span:first-child,.ln-preview .kv>span:first-child{flex:none;max-width:50%}
+.ln-review .kv>:last-child,.ln-card .kv>:last-child,.ln-preview .kv>:last-child{min-width:0;text-align:right;overflow-wrap:break-word}
+.ln-review .note{margin:2px 0 8px}
+.ln-review .notice{margin:10px 0 2px}
+.ln-review .sep{margin:8px 0}
+.ln-list{margin:0 0 4px;padding:0 0 0 12px;list-style:none;border-left:1px solid var(--line)}
+.ln-list .kv{padding:3px 0}
 .ln-kv-coin{display:inline-flex;align-items:center;gap:6px;min-width:0}
 .ln-kv-coin .av{width:18px;height:18px;border-radius:5px}
-@media (max-width:520px){.ln-top{grid-template-columns:1fr}.ln-drop{width:100%;height:auto;aspect-ratio:1/1;max-width:200px}.ln-names{grid-template-columns:minmax(0,1fr) 96px}}`;
+.ln-done{display:flex;gap:14px;align-items:center;margin-bottom:10px}
+.ln-done img{width:56px;height:56px;border-radius:var(--r-sm);object-fit:cover;flex:none}
+.ln-done .row-main{min-width:0;flex:1}
+.ln-card .notice{margin:8px 0}
+.ln-retry{margin-top:10px}
+.ln-claim .big{margin:2px 0}
+.ln-claim .sep+.label{display:block;margin-bottom:2px}
+.ln-pos{display:flex;gap:12px;align-items:center;padding:10px 0}
+.ln-pos+.ln-pos{border-top:1px solid var(--line)}
+.ln-pos .row-main{min-width:0;flex:1}
+.ln-pos .row-name{display:flex;align-items:center;gap:6px}
+.ln-fine{margin-top:6px;font-size:12.5px;color:var(--faint)}
+.ln-fine>summary{display:inline-flex;align-items:center;gap:4px;min-height:32px;cursor:pointer;list-style:none}
+.ln-fine>summary::-webkit-details-marker{display:none}
+.ln-fine>summary:hover{color:var(--text)}
+.ln-fine>summary .i{width:14px;height:14px;transition:transform .15s}
+.ln-fine[open]>summary .i{transform:rotate(180deg)}
+.ln-fine p{margin:0 0 4px;line-height:1.55}
+@media (max-width:760px){.ln-review .kv>.addr,.ln-card .kv>.addr,.ln-preview .kv>.addr{margin:-6px 0}}
+@media (max-width:520px){
+.ln-top{grid-template-columns:96px minmax(0,1fr);gap:12px}
+.ln-drop{width:96px;height:96px}
+.ln-names,.ln-two{grid-template-columns:minmax(0,1fr)}
+}`;
     document.head.append(st);
   }
+  // Review-dialog parts, the same in all four launch tools: the test run's cost first, permanence last.
+  const costBlock = (label, lamports) => `<div class="ln-cost"><span class="label">${label}</span><div class="big">${lamports ? `${fmt.sol(lamports, 6)} SOL` : "–"}</div></div>`;
+  const perm = (what) => `<div class="notice warn">${icon("circle-alert")}<div><b>Launching is permanent.</b> ${what}</div></div>`;
+  const fine = (text) => `<details class="ln-fine"><summary>About these fees${icon("chevron-down")}</summary><p>${text}</p></details>`;
+  const why = (t) => esc(String(t ?? "").replace(/\.$/, "")); // an error message inside brackets loses its own full stop
 
   // Fetch without B.api's JSON content-type (uploads need multipart).
   async function upload(file) {
@@ -65,7 +124,7 @@
   const solToLamports = (t) => { const s = String(t ?? "").trim(); if (s === "" || /^0*\.?0*$/.test(s)) return "0"; return B.toRaw(s, 9); };
   const SOL = { mint: "So11111111111111111111111111111111111111112", symbol: "SOL", name: "Solana", icon: null, decimals: 9, source: "sol" };
   const ADDR = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-  const coinTag = (c) => `<span class="ln-kv-coin">${B.avatar(c)}<span>${esc(c.symbol)}</span></span>`;
+  const coinTag = (c) => `<span class="ln-kv-coin">${c.icon ? B.avatar(c) : ""}<span>${esc(c.symbol)}</span></span>`;
   // Raw balance of `mint` in the wallet (SOL: lamports), or null if it can't be read.
   async function balanceOf(wallet, q) {
     try {
@@ -93,20 +152,20 @@
         <p class="page-sub">Launch a coin on pump.fun from your own wallet. You sign everything.</p>
         <div class="tool-narrow">
           <div id="lnNo" hidden></div>
-          <form class="card" id="lnForm" novalidate>
+          <form class="card ln-form" id="lnForm" novalidate>
             <div class="ln-top">
-              <label class="ln-drop" id="lnDrop"><input type="file" id="lnFile" accept="${TYPES.join(",")}" aria-label="Coin image"><div id="lnDropTxt">${icon("image-plus")}Drop an image or choose one</div></label>
+              <label class="ln-drop" id="lnDrop"><input type="file" id="lnFile" accept="${TYPES.join(",")}" aria-label="Coin image"><div id="lnDropTxt">${icon("image-plus")}Add image</div></label>
               <div>
                 <div class="ln-names">
                   <div class="field"><label for="lnName">Name</label><input class="input" id="lnName" maxlength="32" autocomplete="off" placeholder="Coin name"></div>
                   <div class="field"><label for="lnSym">Ticker</label><input class="input mono" id="lnSym" maxlength="10" autocomplete="off" placeholder="TICKER"></div>
                 </div>
-                <p class="note" style="margin:0">PNG, JPG, WebP or GIF, up to 2 MB. Square works best.</p>
+                <div class="note">PNG, JPG, WebP or GIF, up to 2 MB. Square works best.</div>
               </div>
             </div>
-            <div class="field"><label for="lnDesc">Description <span class="ln-count dim num" id="lnCount">0/500</span></label><textarea class="input" id="lnDesc" maxlength="500" placeholder="What's the coin about? (optional)"></textarea></div>
+            <div class="field"><label for="lnDesc">Description (optional) <span class="ln-count dim num" id="lnCount"></span></label><textarea class="input" id="lnDesc" maxlength="500" placeholder="What's the coin about?"></textarea></div>
             <button type="button" class="btn btn-ghost btn-sm" id="lnLinksBtn">${icon("link")}Add links</button>
-            <div id="lnLinks" hidden class="ln-sec">
+            <div id="lnLinks" hidden class="ln-links">
               <div class="field"><label for="lnX">X</label><input class="input" id="lnX" inputmode="url" placeholder="https://x.com/…" autocomplete="off"></div>
               <div class="field"><label for="lnTg">Telegram</label><input class="input" id="lnTg" inputmode="url" placeholder="https://t.me/…" autocomplete="off"></div>
               <div class="field"><label for="lnWeb">Website</label><input class="input" id="lnWeb" inputmode="url" placeholder="https://…" autocomplete="off"></div>
@@ -118,24 +177,28 @@
                 <div class="seg" id="lnPairSeg"><button type="button" data-v="coins" class="on">Coins</button><button type="button" data-v="stocks">Stocks</button></div>
                 <input class="input" id="lnPairQ" placeholder="Search, or paste a token address" autocomplete="off" spellcheck="false" aria-label="Search pair tokens">
               </div>
-              <div class="chips ln-pairs" id="lnPairs" role="listbox" aria-label="Pair token">${'<div class="skel ln-skel"></div>'.repeat(6)}</div>
+              <div class="chips ln-chips" id="lnPairs" role="listbox" aria-label="Pair token">${'<div class="skel ln-skel"></div>'.repeat(6)}</div>
               <div class="note" id="lnPairNote">Your coin trades against SOL.</div>
             </div>
             <div class="field">
               <label for="lnBuy">Dev buy (optional) <span class="ln-count dim num" id="lnBal"></span></label>
-              <div class="input-row"><div class="ln-sol"><input class="input num" id="lnBuy" inputmode="decimal" placeholder="0" autocomplete="off"><span id="lnUnit">SOL</span></div></div>
-              <div class="chips" id="lnChips"></div>
+              <div class="ln-unit"><input class="input num" id="lnBuy" inputmode="decimal" placeholder="0" autocomplete="off"><span id="lnUnit">SOL</span></div>
+              <div class="chips ln-chips" id="lnChips"></div>
               <div class="note" id="lnQuote">Buy your own coin first, in the same transaction as the launch.</div>
             </div>
-            <label class="check"><input type="checkbox" id="lnSplit"><span>Split creator fees with other wallets</span></label>
-            <div id="lnSplitBox" hidden class="ln-sec" style="margin-top:12px">
-              <div id="lnShares"></div>
-              <div class="ln-foot"><button type="button" class="btn btn-ghost btn-sm" id="lnAdd">${icon("plus")}Add wallet</button><span class="num" id="lnTotal"></span></div>
-              <div class="notice">${icon("circle-alert")}<div>Locked once set. You can't change it later.</div></div>
-            </div>
+            <details id="lnAdv"><summary class="ln-fold">${icon("sliders-horizontal")}<span>Advanced</span><span class="ln-fold-sub">Creator fee split</span><span class="tag info" id="lnSplitOn" hidden>Split on</span>${icon("chevron-down")}</summary>
+              <div class="ln-adv-body">
+                <label class="check"><input type="checkbox" id="lnSplit"><span>Split creator fees with other wallets</span></label>
+                <div id="lnSplitBox" hidden>
+                  <div id="lnShares"></div>
+                  <div class="ln-foot"><button type="button" class="btn btn-ghost btn-sm" id="lnAdd">${icon("plus")}Add wallet</button><span class="num" id="lnTotal"></span></div>
+                  <div class="notice warn">${icon("circle-alert")}<div>Locked once set. You can't change it later.</div></div>
+                </div>
+              </div>
+            </details>
             <div class="sep"></div>
             <div id="lnAct"></div>
-            <p class="note" style="margin:10px 0 0">You'll see the exact cost from a test run before you sign. Launching is permanent.</p>
+            <p class="note ln-after">You'll see the exact cost from a test run before you sign. Launching is permanent.</p>
           </form>
         </div>`;
       const f = $("#lnForm", root);
@@ -154,7 +217,7 @@
       drop.ondragleave = () => drop.classList.remove("over");
       drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); setFile(e.dataTransfer.files[0]); };
 
-      $("#lnDesc", root).oninput = (e) => ($("#lnCount", root).textContent = `${e.target.value.length}/500`);
+      $("#lnDesc", root).oninput = (e) => ($("#lnCount", root).textContent = e.target.value.length ? `${e.target.value.length}/500` : "");
       $("#lnLinksBtn", root).onclick = () => { s.links = !s.links; $("#lnLinks", root).hidden = !s.links; $("#lnLinksBtn", root).innerHTML = s.links ? `${icon("minus")}Hide links` : `${icon("link")}Add links`; };
 
       // Pair with: SOL by default, any listed quote, or a pasted CA checked by the server.
@@ -164,7 +227,7 @@
       const plainNote = () => (isSol() ? "Your coin trades against SOL." : `Your coin trades against ${esc(s.pair.symbol)}${s.pair.source === "pumpCoin" ? ", a pump.fun coin" : ""}. Its trading fees are paid in ${esc(s.pair.symbol)} too.`);
       async function loadQuotes() {
         try { s.quotes = (await B.api("/api/launch/quotes")).quotes; SOL.icon ||= s.quotes.find((r) => r.mint === SOL.mint)?.icon || null; if (B.alive(root)) paintPairs(); }
-        catch (e) { if (!B.alive(root)) return; s.quotes = []; pairsEl.innerHTML = ""; pairNote.innerHTML = `Couldn't load pump.fun's pair list (${esc(e.message)}). SOL still works. <button type="button" class="btn btn-ghost btn-sm" id="lnPairRetry">${icon("refresh-cw")}Try again</button>`; $("#lnPairRetry", root).onclick = () => { pairsEl.innerHTML = '<div class="skel ln-skel"></div>'.repeat(6); loadQuotes(); }; }
+        catch (e) { if (!B.alive(root)) return; s.quotes = []; pairsEl.innerHTML = ""; pairNote.innerHTML = `Couldn't load pump.fun's pair list (${why(e.message)}). SOL still works. <button type="button" class="btn btn-ghost btn-sm" id="lnPairRetry">${icon("refresh-cw")}Try again</button>`; $("#lnPairRetry", root).onclick = () => { pairsEl.innerHTML = '<div class="skel ln-skel"></div>'.repeat(6); loadQuotes(); }; }
       }
       let fSeq = 0, fTimer;
       async function paintPairs() {
@@ -175,7 +238,7 @@
         const { rows, more } = lib.filterQuotes(list, { tab: s.tab, q, selected: s.pair });
         const shown = s.found && !rows.some((r) => r.mint === s.found.mint) ? [s.found, ...rows] : rows;
         // A pasted coin can copy a listed ticker and icon: its chip also shows its short address (S3).
-        pairsEl.innerHTML = shown.map((r) => `<button type="button" role="option" aria-selected="${r.mint === s.pair.mint}" class="chip ln-q ${r.mint === s.pair.mint ? "on" : ""}" data-m="${esc(r.mint)}" title="${esc(r.name || r.symbol)}">${B.avatar(r)}<b>${esc(r.symbol)}</b>${r.source === "pumpCoin" ? `<span class="dim mono">${esc(fmt.short(r.mint))}</span>` : ""}</button>`).join("");
+        pairsEl.innerHTML = shown.map((r) => `<button type="button" role="option" aria-selected="${r.mint === s.pair.mint}" class="chip ln-q ${r.mint === s.pair.mint ? "on" : ""}" data-m="${esc(r.mint)}" title="${esc(r.name || r.symbol)}">${r.icon ? B.avatar(r) : ""}<b>${esc(r.symbol)}</b>${r.source === "pumpCoin" ? `<span class="dim mono">${esc(fmt.short(r.mint))}</span>` : ""}</button>`).join("");
         if (q && ADDR.test(q) && !list.some((r) => r.mint === q) && s.found?.mint !== q) return checkCA(q); // once per address (S4)
         if (q && !shown.length) { pairNote.textContent = `Nothing in pump.fun's pair list matches "${q}". Paste the token's address to check it.`; return; }
         if (s.found && s.found.mint !== s.pair.mint && shown.includes(s.found)) { pairNote.textContent = `Found ${s.found.name || s.found.symbol}${s.found.source === "pumpCoin" ? ", a pump.fun coin" : ""}. Tap it to pair with it.`; return; }
@@ -286,7 +349,7 @@
       $("#lnShares", root).onclick = (e) => { const b = e.target.closest("[data-rm]"); if (b) { s.shares.splice(+b.dataset.rm, 1); paintShares(); } };
       $("#lnAdd", root).onclick = () => { if (s.shares.length < 10) { s.shares.push({ a: "", p: "" }); paintShares(); root.querySelector(`[data-a="${s.shares.length - 1}"]`)?.focus(); } };
       $("#lnSplit", root).onchange = (e) => {
-        s.split = e.target.checked; $("#lnSplitBox", root).hidden = !s.split;
+        s.split = e.target.checked; $("#lnSplitBox", root).hidden = !s.split; $("#lnSplitOn", root).hidden = !s.split;
         if (s.split && !s.shares[0].a && window.wallet.address) s.shares[0].a = window.wallet.address;
         paintShares();
       };
@@ -299,7 +362,7 @@
         if (!B.alive(root)) return;
         const no = $("#lnNo", root);
         no.hidden = false;
-        no.innerHTML = `<div class="notice" style="margin-bottom:14px">${icon("circle-alert")}<div>${/helper/.test(e?.message) ? esc(e.message) : "This browser can't make the coin's address key (it needs Ed25519 in WebCrypto). Use a current Chrome, Edge, Firefox or Safari."}</div></div>`;
+        no.innerHTML = `<div class="notice err">${icon("circle-alert")}<div>${/helper/.test(e?.message) ? esc(e.message) : "This browser can't make the coin's address key (it needs Ed25519 in WebCrypto). Use a current Chrome, Edge, Firefox or Safari."}</div></div>`;
         f.hidden = true;
       });
 
@@ -356,19 +419,21 @@
             const dev = sol ? sm.devBuyLamports : sm.devBuyAmount, cap = sol ? sm.devBuyCapLamports : sm.devBuyCapAmount;
             const ok = await B.confirm({
               title: `Launch ${sm.name}?`, ok: "Launch",
-              body: `<div class="kv"><span>Coin</span><span>${esc(sm.name)} <span class="mono">${esc(sm.symbol)}</span></span></div>
+              body: `<div class="ln-review">
+                ${costBlock(sol ? "Leaves your wallet (test run)" : "SOL for the launch (test run)", sm.costLamports)}
+                <div class="kv"><span>Coin</span><span>${esc(sm.name)} <span class="mono">${esc(sm.symbol)}</span></span></div>
                 <div class="kv"><span>Paired with</span>${coinTag(pair)}</div>
                 ${sol ? "" : `<div class="kv"><span>Pair address</span>${B.copyBtn(pair.mint)}</div>
                 <div class="note">${pair.source === "pumpCoin" ? "A pump.fun coin, not on pump.fun's pair list. Check this address is the one you meant: any coin can copy a name, ticker and icon." : "On pump.fun's pair list."}</div>`}
                 ${pair.scaleNext ? `<div class="note">Wallets count ${esc(pair.symbol)} with a multiplier that changes to ${esc(String(pair.scaleNext.scale))} on ${esc(new Date(pair.scaleNext.at * 1000).toLocaleString())}. Amounts here use today's.</div>` : ""}
-                <div class="kv"><span>Dev buy</span><span class="num">${dev === "0" ? "None" : `up to ${amt(cap, pair)} ${esc(pair.symbol)}`}</span></div>
+                <div class="kv"><span>Dev buy</span>${dev === "0" ? "<span>None</span>" : `<span class="num">up to ${amt(cap, pair)} ${esc(pair.symbol)}</span>`}</div>
                 ${dev !== "0" ? `<div class="kv"><span>You get about</span><span class="num">${tokenText(sm.tokens)} tokens (${pctOf(sm.tokens, sm.supply)})</span></div>` : ""}
-                <div class="kv"><span>Creator fees</span><span>${sm.feeShares ? `Split ${sm.feeShares.length} ways` : "All to you"}${sol ? "" : `, in ${esc(pair.symbol)}`}</span></div>
-                ${sm.feeShares ? `<ul class="ln-list">${sm.feeShares.map((x) => `<li class="kv"><span class="mono">${esc(fmt.short(x.address))}</span><span class="num">${x.bps / 100}%</span></li>`).join("")}</ul>` : ""}
-                <div class="kv"><span>${sol ? "Leaves your wallet (test run)" : "SOL for the launch (test run)"}</span><span class="num">${sm.costLamports ? fmt.sol(sm.costLamports, 6) + " SOL" : "–"}</span></div>
                 ${r.buyTx ? `<div class="note">The dev buy is a second transaction, sent right after the launch (a ${esc(pair.symbol)} launch and buy don't fit in one). Someone could buy before it lands; if the price moves more than 1%, it fails and your ${esc(pair.symbol)} stays in your wallet.</div>` : ""}
-                ${sm.feeShares ? `<div class="note">The fee split is ${r.buyTx ? "another" : "a second"} transaction, sent right after the launch, plus a little rent.</div>` : ""}
-                <div class="note" style="margin-top:8px"><b>Launching is permanent.</b> The name, ticker, image, pair${sm.feeShares ? " and fee split" : ""} can't be changed.</div>`,
+                <div class="kv"><span>Creator fees</span><span>${sm.feeShares ? `Split ${sm.feeShares.length} ways` : "All to you"}${sol ? "" : `, in ${esc(pair.symbol)}`}</span></div>
+                ${sm.feeShares ? `<ul class="ln-list">${sm.feeShares.map((x) => `<li class="kv"><span class="mono">${esc(fmt.short(x.address))}</span><span class="num">${x.bps / 100}%</span></li>`).join("")}</ul>
+                <div class="note">The fee split is ${r.buyTx ? "another" : "a second"} transaction, sent right after the launch, plus a little rent.</div>` : ""}
+                ${perm(`The name, ticker, image, pair${sm.feeShares ? " and fee split" : ""} can't be changed.`)}
+              </div>`,
             });
             if (!ok || !B.alive(root)) return;
             step("Approve in your wallet…");
@@ -413,15 +478,15 @@
       <h1 class="page-h">Coin launched</h1>
       <p class="page-sub">It's live on pump.fun now.</p>
       <div class="tool-narrow">
-        <div class="card">
-          <div class="ln-done"><img src="${esc(c.image)}" alt=""><div><div class="row-name">${esc(c.name)}</div><div class="row-sub mono">${esc(c.symbol)}</div></div></div>
+        <div class="card ln-card">
+          <div class="ln-done"><img src="${esc(c.image)}" alt=""><div class="row-main"><div class="row-name">${esc(c.name)}</div><div class="row-sub mono">${esc(c.symbol)}</div></div><span class="tag ok">Live</span></div>
           <div class="kv"><span>Coin address</span>${B.copyBtn(c.mint)}</div>
           <div class="kv"><span>Paired with</span>${coinTag(c.pair)}</div>
-          ${c.dev !== "0" ? `<div class="kv"><span>Dev buy</span><span class="num ${c.buyErr && !c.buyErr.unknown ? "down" : ""}" id="lnBuyRow">${!c.buyErr ? `up to ${amt(c.cap, c.pair)} ${esc(c.pair.symbol)}` : c.buyErr.unknown ? "Not confirmed yet" : "Didn't go through"}</span></div>` : ""}
+          ${c.dev !== "0" ? `<div class="kv"><span>Dev buy</span><span class="${!c.buyErr ? "num" : c.buyErr.unknown ? "" : "down"}" id="lnBuyRow">${!c.buyErr ? `up to ${amt(c.cap, c.pair)} ${esc(c.pair.symbol)}` : c.buyErr.unknown ? "Not confirmed yet" : "Didn't go through"}</span></div>` : ""}
           ${!c.buyErr ? "" : c.buyErr.unknown
-            ? `<div class="notice" style="margin:8px 0" id="lnBuyNote">${icon("circle-alert")}<div>The dev buy was sent but isn't confirmed yet, and it may still land. Don't buy again until it shows in your wallet's activity.${c.buyErr.sig ? ` <a href="${esc(B.solscan(c.buyErr.sig))}" target="_blank" rel="noopener">View it</a>` : ""}</div></div>`
-            : `<div class="notice" style="margin:8px 0">${icon("circle-alert")}<div>The dev buy didn't go through (${esc(c.buyErr.text)}). Your coin is live. Check your wallet's activity before buying again from the coin page.</div></div>`}
-          <div class="kv"><span>Creator fees</span><span>${c.feeShares ? (c.splitErr ? (c.splitErr.unknown ? "Split not confirmed yet" : "Split not set yet") : `Split ${c.feeShares.length} ways`) : "All to you"}</span></div>
+            ? `<div class="notice warn" id="lnBuyNote">${icon("circle-alert")}<div>The dev buy was sent but isn't confirmed yet, and it may still land. Don't buy again until it shows in your wallet's activity.${c.buyErr.sig ? ` <a href="${esc(B.solscan(c.buyErr.sig))}" target="_blank" rel="noopener">View it</a>` : ""}</div></div>`
+            : `<div class="notice err">${icon("circle-alert")}<div>The dev buy didn't go through (${why(c.buyErr.text)}). Your coin is live. Check your wallet's activity before buying again from the coin page.</div></div>`}
+          <div class="kv"><span>Creator fees</span><span id="lnFeesRow">${c.feeShares ? (c.splitErr ? (c.splitErr.unknown ? "Split not confirmed yet" : "Split not set yet") : `Split ${c.feeShares.length} ways`) : "All to you"}</span></div>
           <div id="lnSplitErr"></div>
           <div class="sep"></div>
           <div class="links">
@@ -437,24 +502,25 @@
     // Keep watching an unanswered dev buy and update the row when it settles.
     if (c.buyErr?.unknown && c.buyErr.sig && B.watch) B.watch(c.buyErr.sig).then(() => {
       if (!B.alive(root)) return;
-      $("#lnBuyRow", root).textContent = `up to ${amt(c.cap, c.pair)} ${c.pair.symbol}`;
+      $("#lnBuyRow", root).textContent = `up to ${amt(c.cap, c.pair)} ${c.pair.symbol}`; $("#lnBuyRow", root).className = "num";
       $("#lnBuyNote", root).hidden = true;
     }, (e) => {
       if (!B.alive(root) || e?.unknown) return;
       $("#lnBuyRow", root).textContent = "Didn't go through"; $("#lnBuyRow", root).classList.add("down");
-      $("#lnBuyNote", root).innerHTML = `${icon("circle-alert")}<div>The dev buy didn't go through (${esc(e.message)}). Your coin is live. You can buy from the coin page.</div>`;
+      $("#lnBuyNote", root).className = "notice err";
+      $("#lnBuyNote", root).innerHTML = `${icon("circle-alert")}<div>The dev buy didn't go through (${why(e.message)}). Your coin is live. You can buy from the coin page.</div>`;
     });
   }
 
   // The create landed but the split didn't: offer to set it (once) from here.
   function paintSplitRetry(root, c) {
     const box = $("#lnSplitErr", root);
-    box.innerHTML = `<div class="notice" style="margin-top:8px">${icon("circle-alert")}<div>${c.splitErr.unknown ? "The fee split was sent but isn't confirmed yet, and it may still land. If it doesn't show in your wallet's activity, set it here (a second try is refused if the first one landed)." : `The fee split didn't go through (${esc(c.splitErr.text)}). Your coin is live and all creator fees go to you until you set it.`}<div style="margin-top:10px"><button class="btn btn-sm" id="lnRetry">${icon("split")}Set fee split</button></div></div></div>`;
+    box.innerHTML = `<div class="notice warn">${icon("circle-alert")}<div>${c.splitErr.unknown ? "The fee split was sent but isn't confirmed yet, and it may still land. If it doesn't show in your wallet's activity, set it here (a second try is refused if the first one landed)." : `The fee split didn't go through (${why(c.splitErr.text)}). Your coin is live and all creator fees go to you until you set it.`}<div class="ln-retry"><button class="btn btn-sm" id="lnRetry">${icon("split")}Set fee split</button></div></div></div>`;
     $("#lnRetry", root).onclick = (e) => B.busy(e.currentTarget, async (step) => {
       try {
         await B.config();
         if (B.cfg.blocked) return B.toast("This isn't available in your region.", "err");
-        const ok = await B.confirm({ title: "Set the fee split?", ok: "Set split", body: `<ul class="ln-list">${c.feeShares.map((x) => `<li class="kv"><span class="mono">${esc(fmt.short(x.address))}</span><span class="num">${x.bps / 100}%</span></li>`).join("")}</ul><div class="note"><b>Locked once set.</b> You can't change it later.</div>` });
+        const ok = await B.confirm({ title: "Set the fee split?", ok: "Set split", body: `<div class="ln-review"><ul class="ln-list">${c.feeShares.map((x) => `<li class="kv"><span class="mono">${esc(fmt.short(x.address))}</span><span class="num">${x.bps / 100}%</span></li>`).join("")}</ul><div class="notice warn">${icon("circle-alert")}<div><b>Locked once set.</b> You can't change it later.</div></div></div>` });
         if (!ok) return;
         step("Checking…");
         const r = await B.post("/api/launch/feeshare", { wallet: window.wallet.address, mint: c.mint, feeShares: c.feeShares });
@@ -463,7 +529,7 @@
         const [signed] = await window.wallet.signAll([r.feeShareTx]);
         const sig = await B.sendSigned(signed, step);
         B.toast("Fee split set.", "ok", { href: B.solscan(sig), text: "View" });
-        if (B.alive(root)) box.innerHTML = `<div class="kv"><span></span><span class="up">Fee split set</span></div>`;
+        if (B.alive(root)) { box.innerHTML = `<div class="notice ok">${icon("check")}<div>Fee split set.</div></div>`; $("#lnFeesRow", root).textContent = `Split ${c.feeShares.length} ways`; }
       } catch (err) { B.fail(err); }
     });
   }
@@ -487,21 +553,23 @@
         body.innerHTML = `<div class="card">${B.skeleton(2)}</div>`;
         let r;
         try { await B.config(); r = await B.post("/api/launch/claim", { wallet, quoteMints: B.store.get(PAIRS_KEY, []) }); }
-        catch (e) { if (B.alive(root) && window.wallet.address === wallet) body.innerHTML = `<div class="card"><div class="empty">${esc(e.message)}<div style="margin-top:12px"><button class="btn btn-ghost btn-sm" id="clRetry">${icon("refresh-cw")}Try again</button></div></div></div>`; $("#clRetry", root) && ($("#clRetry", root).onclick = paint); return; }
+        catch (e) { if (B.alive(root) && window.wallet.address === wallet) body.innerHTML = `<div class="notice err">${icon("circle-alert")}<div>${esc(e.message)}<div class="ln-retry"><button class="btn btn-ghost btn-sm" id="clRetry">${icon("refresh-cw")}Try again</button></div></div></div>`; $("#clRetry", root) && ($("#clRetry", root).onclick = paint); return; }
         if (!B.alive(root) || window.wallet.address !== wallet) return;
-        const tokens = r.tokens || [], has = BigInt(r.totalLamports) > 0n || tokens.length > 0;
+        const tokens = r.tokens || [], sol = BigInt(r.totalLamports) > 0n, has = sol || tokens.length > 0;
         const amtText = (t) => `${amt(t.total, t)} ${t.symbol}`, amtHtml = (t) => esc(amtText(t));
+        const curve = BigInt(r.pumpLamports) > 0n, swap = BigInt(r.ammLamports) > 0n;
+        const kvSol = (k, v) => `<div class="kv"><span>${k}</span><span class="num">${fmt.sol(v, 6)} SOL</span></div>`;
         body.innerHTML = `
-          <div class="card">
+          <div class="card ln-card ln-claim">${has ? `
             <span class="label">Ready to claim</span>
-            <div class="ln-big num">${fmt.sol(r.totalLamports, 6)} SOL</div>
-            <div class="kv"><span>From coins on the curve</span><span class="num">${fmt.sol(r.pumpLamports, 6)} SOL</span></div>
-            <div class="kv"><span>From coins on PumpSwap</span><span class="num">${fmt.sol(r.ammLamports, 6)} SOL</span></div>
-            ${tokens.length ? `<div class="sep"></div><span class="label">From coins paired with other tokens</span>${tokens.map((t) => `<div class="kv">${coinTag(t)}<span class="num">${amtHtml(t)}</span></div>`).join("")}` : ""}
+            ${sol ? `<div class="big">${fmt.sol(r.totalLamports, 6)} SOL</div>
+            ${curve && swap ? kvSol("From coins on the curve", r.pumpLamports) + kvSol("From coins on PumpSwap", r.ammLamports) : curve || swap ? `<div class="note">From coins on ${curve ? "the curve" : "PumpSwap"}</div>` : ""}` : ""}
+            ${tokens.length ? `${sol ? `<div class="sep"></div><span class="label">From coins paired with other tokens</span>` : ""}${tokens.map((t) => `<div class="kv">${coinTag(t)}<span class="num">${amtHtml(t)}</span></div>`).join("")}` : ""}
             <div class="sep"></div>
-            <div id="clAct">${B.cfg.blocked ? B.blockedNotice() : has ? `<button class="btn btn-wide" id="clGo">${icon("hand-coins")}${tokens.length ? "Claim all" : `Claim ${fmt.sol(r.totalLamports, 6)} SOL`}</button>` : `<div class="empty">No creator fees to claim yet. Fees from coins you created show up here as people trade them.</div>`}</div>
+            <div id="clAct">${B.cfg.blocked ? B.blockedNotice() : `<button class="btn btn-wide" id="clGo">${icon("hand-coins")}${tokens.length ? "Claim all" : `Claim ${fmt.sol(r.totalLamports, 6)} SOL`}</button>`}</div>` : `
+            <div class="empty">No creator fees to claim yet. Fees from coins you created show up here as people trade them.</div>`}
           </div>
-          <p class="note" style="margin-top:10px">Coins with a fee split pay their wallets through pump.fun's split, not here. Fees still sitting on a curve from newer trades show up after someone sweeps them.</p>`;
+          ${fine("Coins with a fee split pay their wallets through pump.fun's split, not here. Fees still sitting on a curve from newer trades show up after someone sweeps them.")}`;
         const go = $("#clGo", root);
         if (go) go.onclick = () => B.busy(go, async (step) => {
           try {

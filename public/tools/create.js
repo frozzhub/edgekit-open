@@ -35,15 +35,22 @@
   // ---------- browser ----------
   const { $, esc, icon, fmt, api, post, alive } = B;
   if (!document.getElementById("cr-css")) document.head.insertAdjacentHTML("beforeend", `<style id="cr-css">
-    .cr-stage{position:relative;border-radius:8px;overflow:hidden;background:var(--g1);background-image:linear-gradient(45deg,var(--g2) 25%,transparent 25%,transparent 75%,var(--g2) 75%),linear-gradient(45deg,var(--g2) 25%,transparent 25%,transparent 75%,var(--g2) 75%);background-size:16px 16px;background-position:0 0,8px 8px}
-    .cr-stage canvas{display:block;width:100%;height:auto}
-    .cr-stage .empty{background:var(--g1)}
+    .cr-stage{position:relative;border-radius:8px;overflow:hidden}
+    .cr-stage canvas{display:block;width:100%;height:auto;background:var(--g1);background-image:linear-gradient(45deg,var(--g2) 25%,transparent 25%,transparent 75%,var(--g2) 75%),linear-gradient(45deg,var(--g2) 25%,transparent 25%,transparent 75%,var(--g2) 75%);background-size:16px 16px;background-position:0 0,8px 8px}
+    .cr-stage .empty{background:var(--g1);padding:56px 16px}
+    .cr-prev{scroll-margin:64px 0 16px}
     .cr-drag{touch-action:none;cursor:grab} .cr-drag:active{cursor:grabbing}
     .cr-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
     .cr-ctl .field:last-child{margin-bottom:0}
     .cr-ctl .chips{margin-top:2px}
-    .cr-sw{width:28px;height:28px;border-radius:6px;padding:0;box-shadow:inset 0 0 0 1px var(--line2)} .cr-sw.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--text)}
+    .cr-sw{width:32px;height:32px;border-radius:6px;padding:0;box-shadow:inset 0 0 0 1px var(--line2)} .cr-sw.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--text)}
     .cr-coin{margin-top:10px}
+    .cr-coin .notice{padding:10px 12px}
+    .cr-loaded{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:8px;background:var(--g1)}
+    .cr-loaded .row-r{text-align:right}
+    /* Up to 1000px the side-by-side preview would be under ~300px wide, so stack: the form comes first until
+       there is something to preview; then the preview leads, never taller than the screen. */
+    @media (max-width:1000px){.cr-page .grid2{grid-template-columns:minmax(0,1fr)}.cr-prev.cr-none{display:none}.cr-stage canvas{width:auto;max-width:100%;max-height:70vh;margin:0 auto}}
   </style>`);
 
   const loadImg = (src, cors) => new Promise((ok, no) => { const i = new Image(); if (cors) i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = () => no(new Error("Couldn't load that image.")); i.src = src; });
@@ -94,28 +101,36 @@
   function coinLoader(el, arg, root, onCoin) {
     el.innerHTML = `<label for="crMint">Coin address</label><div class="input-row"><input class="input mono" id="crMint" placeholder="Paste a token address" autocomplete="off" spellcheck="false"><button type="button" class="btn btn-ghost" id="crLoad">Load</button></div><div id="crCoin" class="cr-coin"></div>`;
     const inp = $("#crMint", el), out = $("#crCoin", el);
+    const say = (kind, text) => (out.innerHTML = `<div class="notice ${kind}">${icon("circle-alert")}<div>${esc(text)}</div></div>`);
     const go = async () => {
       const m = inp.value.trim();
-      if (!isMint(m)) { out.innerHTML = `<p class="note down" style="margin:0">That isn't a valid token address. Paste the full address.</p>`; return; }
+      if (!isMint(m)) return say("warn", "That isn't a valid token address. Paste the full address.");
       out.innerHTML = `<div class="skel skel-row"></div>`;
       try {
         const c = await api(`/api/coin/${m}`);
         const img = await loadIcon(c.icon);
         if (!alive(root)) return;
-        out.innerHTML = `<div class="rows">${B.coinRow(c)}</div>${c.icon && !img ? `<p class="note" style="margin:6px 0 0">Couldn't use this coin's icon. Upload one instead.</p>` : ""}`;
+        // Not a B.coinRow: that row opens the coin page on tap, which would leave this editor.
+        out.innerHTML = `<div class="cr-loaded">${B.avatar(c)}<div class="row-main"><div class="row-name">${esc(c.name || c.symbol || "")}</div><div class="row-sub">${esc(ticker(c.symbol))}</div></div>${c.mcap != null ? `<div class="row-r"><span class="num">${fmt.usd(c.mcap)}</span><div class="row-sub">market cap</div></div>` : ""}</div>${c.icon && !img ? `<p class="note" style="margin:6px 0 0">Couldn't use this coin's icon. Upload one instead.</p>` : ""}`;
         onCoin(c, img);
-      } catch (e) { if (alive(root)) out.innerHTML = `<p class="note down" style="margin:0">${esc(e.status === 404 ? "Couldn't find that coin. Check the address." : e.message)}</p>`; }
+      } catch (e) { if (alive(root)) say("err", e.status === 404 ? "Couldn't find that coin. Check the address." : e.message); }
     };
     $("#crLoad", el).onclick = go; inp.onkeydown = (e) => { if (e.key === "Enter") go(); };
     if (isMint(arg)) { inp.value = arg; go(); }
   }
 
-  // Layout: preview on the left (main column), controls in the side column.
+  // Layout: preview on the left (main column), controls in the side column. On phones the empty preview hides,
+  // so the form comes first; show(true, true) brings a new picture into view after an action (not while typing).
+  const reveal = (el) => el?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   const page = (root, title, sub, controls, empty, note) => {
-    root.innerHTML = `<h1 class="page-h">${esc(title)}</h1><p class="page-sub">${esc(sub)}</p>
-      <div class="grid2"><div><div class="card"><div class="cr-stage" id="crStage"><div class="empty">${esc(empty)}</div><canvas id="crCv" hidden></canvas></div><div class="cr-acts" id="crActs" hidden></div></div><p class="note" style="margin:10px 2px 0">${esc(note)}</p></div>
-      <div class="card cr-ctl">${controls}</div></div>`;
-    return { cv: $("#crCv", root), acts: $("#crActs", root), show: (on) => { $("#crCv", root).hidden = !on; $("#crStage .empty", root).hidden = on; $("#crActs", root).hidden = !on; } };
+    root.innerHTML = `<div class="cr-page"><h1 class="page-h">${esc(title)}</h1><p class="page-sub">${esc(sub)}</p>
+      <div class="grid2"><div class="cr-prev cr-none"><div class="card"><div class="cr-stage" id="crStage"><div class="empty">${esc(empty)}</div><canvas id="crCv" hidden></canvas></div><div class="cr-acts" id="crActs" hidden></div></div><p class="note" style="margin:10px 2px 0">${esc(note)}</p></div>
+      <div class="card cr-ctl">${controls}</div></div></div>`;
+    return { cv: $("#crCv", root), acts: $("#crActs", root), show: (on, scroll) => {
+      $("#crCv", root).hidden = !on; $("#crStage .empty", root).hidden = on; $("#crActs", root).hidden = !on;
+      const prev = $(".cr-prev", root); prev.classList.toggle("cr-none", !on);
+      if (on && scroll) reveal(prev);
+    } };
   };
   const circle = (ctx, img, x, y, d) => { ctx.save(); ctx.beginPath(); ctx.arc(x + d / 2, y + d / 2, d / 2, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(img, ...coverRect(img.width, img.height, d, d).map((v, i) => v + (i === 0 ? x : i === 1 ? y : 0))); ctx.restore(); };
   // Initial in a circle when there's no usable icon.
@@ -142,21 +157,25 @@
         <div class="field"><label for="crPrompt">Describe it</label><textarea class="input" id="crPrompt" maxlength="500" placeholder="A frog in a cowboy hat, smiling"></textarea></div>
         <div class="field"><label>Style (optional)</label><div class="chips" id="crStyle">${opts([["flat", "Flat"], ["3d", "3D"], ["pixel", "Pixel"], ["cartoon", "Cartoon"]], null)}</div></div>
         <div class="field"><label class="check"><input type="checkbox" id="crRound"><span>Round crop for a PFP (clear corners)</span></label></div>
-        <button class="btn btn-wide" id="crGo">${icon("wand-sparkles")}Generate</button>`,
-        "Your picture appears here.", "Made by an AI model from your description, which is sent to our server. Check it doesn't copy someone else's logo before you use it.");
+        <button class="btn btn-wide" id="crGo">${icon("wand-sparkles")}<span id="crGoL">Make logo</span></button>`,
+        "Your picture appears here.", "AI pictures are made on our server from your description. Check it doesn't copy someone else's logo before you use it.");
       const draw = (cv, n) => { cv.width = cv.height = n; const c = cv.getContext("2d"); c.clearRect(0, 0, n, n); if (st.round) circle(c, st.img, 0, 0, n); else c.drawImage(st.img, ...coverRect(st.img.width, st.img.height, n, n)); };
-      const paint = () => { if (!st.img) return; draw(ui.cv, 1024); ui.show(true); };
-      pick($("#crKind", root), (v) => { st.kind = v; if (v === "pfp" && !st.round) { st.round = $("#crRound", root).checked = true; paint(); } });
+      let jump = false; // bring the picture into view after Make, not after a tick box
+      const paint = () => { if (!st.img) return; draw(ui.cv, 1024); ui.show(true, jump); jump = false; };
+      const KIND = { logo: "Make logo", pfp: "Make PFP", sticker: "Make sticker", art: "Make art" };
+      const label = () => { const l = $("#crGoL", root); if (l) l.textContent = KIND[st.kind]; };
+      pick($("#crKind", root), (v) => { st.kind = v; label(); if (v === "pfp" && !st.round) { st.round = $("#crRound", root).checked = true; paint(); } });
       $("#crStyle", root).querySelectorAll("button").forEach((b) => (b.onclick = () => { b.classList.toggle("on"); st.styles = [...$("#crStyle", root).querySelectorAll(".on")].map((x) => x.dataset.v); }));
       $("#crRound", root).onchange = (e) => { st.round = e.target.checked; paint(); };
       const gen = async (btn) => {
         const img = await aiImage(btn, st.kind, withStyles($("#crPrompt", root).value, st.styles));
-        if (img && alive(root)) { st.img = img; paint(); }
+        if (!alive(root)) return;
+        label(); // the busy button restores the label it had when pressed
+        if (img) { st.img = img; jump = true; paint(); btn.classList.add("btn-ghost"); } // Download is the next step now
       };
       $("#crGo", root).onclick = (e) => gen(e.currentTarget);
-      ui.acts.innerHTML = `<button class="btn btn-sm" data-dl="1024">${icon("download")}PNG 1024</button><button class="btn btn-ghost btn-sm" data-dl="512">${icon("download")}PNG 512</button><button class="btn btn-ghost btn-sm" id="crAgain">${icon("refresh-cw")}Regenerate</button>`;
+      ui.acts.innerHTML = `<button class="btn btn-sm" data-dl="1024">${icon("download")}Download PNG</button><button class="btn btn-ghost btn-sm" data-dl="512">${icon("download")}512 px</button>`;
       ui.acts.querySelectorAll("[data-dl]").forEach((b) => (b.onclick = () => { const n = +b.dataset.dl; const cv = n === 1024 ? ui.cv : document.createElement("canvas"); if (n !== 1024) draw(cv, n); download(cv, `${slug($("#crPrompt", root).value)}-${n}.png`); }));
-      $("#crAgain", root).onclick = (e) => gen(e.currentTarget);
     },
   });
 
@@ -193,13 +212,14 @@
           ctx.textBaseline = "top";
           lines.forEach((l, i) => { ctx.strokeText(l, p.x, y0 + i * lh); ctx.fillText(l, p.x, y0 + i * lh); });
         }
-        ui.show(true);
+        ui.show(true, jump); jump = false;
       };
+      let jump = false; // after an upload or an AI picture; never while typing or dragging
       const setImg = (img) => {
         if (!alive(root)) return;
         const s = Math.min(1, 1200 / Math.max(img.width, img.height));
         cv.width = Math.max(1, Math.round(img.width * s)); cv.height = Math.max(1, Math.round(img.height * s));
-        st.img = img; st.pos = { top: null, bottom: null }; paint();
+        st.img = img; st.pos = { top: null, bottom: null }; jump = true; paint();
       };
       pick($("#crSrc", root), (v) => { $("#crUp", root).hidden = v !== "up"; $("#crAi", root).hidden = v !== "ai"; });
       uploader($("#crFile", root), setImg);
@@ -270,19 +290,20 @@
         y = textBlock(ctx, tk, W / 2, y, W * 0.8, { size: tickS, min: Math.round(tickS * 0.6), weight: 500, family: MONO, color: "rgba(255,255,255,.78)", align: "center", maxLines: 1, lh: 1.2 });
         if (showCa) textBlock(ctx, st.mint, W / 2, y + caS * 0.6, W * 0.9, { size: caS, min: Math.round(caS * 0.6), weight: 400, family: MONO, color: "rgba(255,255,255,.7)", align: "center", maxLines: 2 });
         ctx.shadowBlur = 0;
-        ui.show(true);
+        ui.show(true, jump); jump = false;
       };
+      let jump = false; // after Load, an upload or an AI picture; never while typing
       coinLoader($("#crMintBox", root), arg, root, (c, img) => {
-        st.mint = c.mint; st.icon = img;
+        st.mint = c.mint; st.icon = img; jump = true;
         $("#crName", root).value = c.name || ""; $("#crTick", root).value = String(c.symbol || "").replace(/^\$+/, "");
         $("#crCa", root).checked = true; paint();
       });
       pick($("#crSize", root), (v) => { st.size = v; paint(); });
       pick($("#crBg", root), (v) => { st.bg = v; $("#crBgColour", root).hidden = v !== "colour"; $("#crBgUp", root).hidden = v !== "up"; $("#crBgAi", root).hidden = v !== "ai"; st.bgImg = null; paint(); });
       pick($("#crSw", root), (v) => { st.colour = v; paint(); });
-      uploader($("#crFile", root), (img) => { st.bgImg = img; paint(); });
-      uploader($("#crIcon", root), (img) => { st.icon = img; paint(); });
-      $("#crGen", root).onclick = async (e) => { const img = await aiImage(e.currentTarget, "banner", $("#crPrompt", root).value); if (img && alive(root)) { st.bgImg = img; paint(); } };
+      uploader($("#crFile", root), (img) => { st.bgImg = img; jump = true; paint(); });
+      uploader($("#crIcon", root), (img) => { st.icon = img; jump = true; paint(); });
+      $("#crGen", root).onclick = async (e) => { const img = await aiImage(e.currentTarget, "banner", $("#crPrompt", root).value); if (img && alive(root)) { st.bgImg = img; jump = true; paint(); } };
       $("#crName", root).oninput = $("#crTick", root).oninput = $("#crCa", root).onchange = paint;
       ui.acts.innerHTML = `<button class="btn btn-sm" id="crDl">${icon("download")}Download PNG</button>`;
       $("#crDl", root).onclick = () => download(cv, `${slug($("#crName", root).value || "banner")}-${cv.width}x${cv.height}.png`);
@@ -334,10 +355,11 @@
             textBlock(ctx, fmt.usd(c.mcap), P, top + 38, W, { size: sq ? 72 : 56, min: 40, color: ink, maxLines: 1 });
           }
         }
-        ui.show(true);
+        ui.show(true, jump); jump = false;
       };
+      let jump = false; // after Load only
       coinLoader($("#crMintBox", root), arg, root, (c, img) => {
-        st.coin = c; st.icon = img; st.at = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+        st.coin = c; st.icon = img; jump = true; st.at = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
         if (!$("#crLine", root).value && c.description) $("#crLine", root).value = String(c.description).split(/(?<=[.!?])\s/)[0].slice(0, 90);
         paint();
       });

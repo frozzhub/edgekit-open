@@ -9,25 +9,24 @@
   document.head.insertAdjacentHTML("beforeend", `<style>
     .wl-form{display:flex;gap:8px;flex-wrap:wrap}
     .wl-form .input{flex:1 1 200px;min-width:0}
-    .wl-big{font-size:28px;line-height:1.2}
     .wl-card canvas{display:block;width:100%;height:auto;border-radius:8px}
-    .wl-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-    .wl-swaps{margin-top:4px;font-size:12.5px}
+    .wl-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+    .wl-item{padding:10px 8px}.wl-item+.wl-item{border-top:1px solid var(--line)}
+    .wl-top{display:flex;align-items:center;gap:10px;min-width:0}
+    .wl-swaps{margin-top:6px;font-size:12.5px;display:flex;flex-direction:column;gap:2px}
     .wl-swaps div{display:flex;justify-content:space-between;gap:10px}
     .wl-swaps div span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .wl-row{align-items:flex-start}
-    .wl-row .row-main{min-width:0}
     .wl-x{flex:none}
-    .wl-sec{margin-top:16px}
+    .wl-sec{margin-top:14px}.wl-sec:empty{display:none}
   </style>`);
 
-  const notice = (text) => `<div class="notice">${icon("circle-alert")}<div>${esc(text)}</div></div>`;
+  const failed = (out, msg, retry) => { out.innerHTML = `<div class="notice err">${icon("circle-alert")}<div>${esc(msg)} <button class="btn btn-ghost btn-sm" data-retry>Try again</button></div></div>`; $("[data-retry]", out).onclick = retry; };
   const kv = (l, r, cls = "num") => `<div class="kv"><span>${l}</span><span class="${cls}">${r}</span></div>`;
   const signed = (lamports) => { const s = fmt.sol(lamports); return s === "–" ? s : (BigInt(lamports) > 0n ? "+" : "") + s; };
   const tone = (lamports) => (BigInt(lamports) > 0n ? "up" : BigInt(lamports) < 0n ? "down" : "");
   const day = (t) => (t ? new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
   const period = (d) => (d.from ? (day(d.from) === day(d.to) ? day(d.to) : `${day(d.from)} – ${day(d.to)}`) : "");
-  const page = (root, title, sub) => { root.innerHTML = `<h1 class="page-h">${esc(title)}</h1><p class="page-sub">${esc(sub)}</p><div data-body></div>`; return $("[data-body]", root); };
+  const page = (root, title, sub) => { root.innerHTML = `<div class="tool-narrow"><h1 class="page-h">${esc(title)}</h1><p class="page-sub">${esc(sub)}</p><div data-body></div></div>`; return $("[data-body]", root); };
   const swaps = (a, n = 100) => api(`/api/wallet/swaps?address=${a}&n=${n}`);
   // Names and icons for mints, up to 50 per /api/tokens call.
   async function metas(mints) {
@@ -41,8 +40,8 @@
     const t = setInterval(() => { if (!alive(root)) return clearInterval(t); if (!document.hidden) fn(); }, POLL);
   }
   // Address field with the connected wallet as default; Enter submits.
-  function addrForm(el, { value = "", button, onGo }) {
-    el.innerHTML = `<div class="card"><div class="wl-form"><input class="input mono" data-a placeholder="Wallet address" autocomplete="off" spellcheck="false" value="${esc(value)}"><button class="btn" data-go>${esc(button)}</button></div></div>`;
+  function addrForm(el, { value = "", button, icon: ic, onGo }) {
+    el.innerHTML = `<div class="card"><div class="input-row"><input class="input mono" data-a placeholder="Wallet address" aria-label="Wallet address" autocomplete="off" spellcheck="false" value="${esc(value)}"><button class="btn" data-go>${icon(ic)}${esc(button)}</button></div></div>`;
     const inp = $("[data-a]", el), go = $("[data-go]", el);
     const run = () => { const a = inp.value.trim(); if (!ADDR.test(a)) return toast("That isn't a valid wallet address.", "err"); onGo(a, go); };
     go.onclick = run; inp.onkeydown = (e) => { if (e.key === "Enter") run(); };
@@ -134,37 +133,42 @@
       el.innerHTML = `<div data-f></div><div data-out class="wl-sec"></div>`;
       const out = $("[data-out]", el);
       const start = ADDR.test(arg || "") ? arg : window.wallet.address || "";
-      addrForm($("[data-f]", el), { value: start, button: "Show PnL", onGo: (a, btn) => load(a, btn) });
-      out.innerHTML = `<div class="card"><div class="empty">Enter a wallet to see its realised PnL from its last 100 swaps.</div></div>`;
+      addrForm($("[data-f]", el), { value: start, button: "Show PnL", icon: "receipt", onGo: (a, btn) => load(a, btn) });
       if (ADDR.test(arg || "")) load(arg, $("[data-go]", el));
 
       function load(a, btn) {
         if (btn.dataset.busy) return;
-        out.innerHTML = `<div class="card">${skeleton(5)}</div><p class="note" style="margin-top:8px">Reading up to 100 swaps. This can take up to half a minute.</p>`;
+        out.innerHTML = `<div class="card">${skeleton(5)}<p class="note" style="margin-top:8px">Reading up to 100 swaps. This can take up to half a minute.</p></div>`;
         busy(btn, async (step) => {
           step("Reading swaps…");
           let d, m;
           try { d = await swaps(a); m = await metas(d.coins.map((c) => c.mint)); }
-          catch (e) { if (alive(root)) { out.innerHTML = `<div class="card"><div class="empty">${esc(e.message)} <button class="btn btn-ghost btn-sm" data-retry>Try again</button></div></div>`; $("[data-retry]", out).onclick = () => load(a, btn); } return; }
+          catch (e) { if (alive(root)) failed(out, e.message, () => load(a, btn)); return; }
           if (alive(root)) paint(d, m);
         });
       }
       function paint(d, m) {
         const t = d.totals, scope = `Covers SOL ↔ coin swaps seen in this wallet's last ${d.scanned} swap transactions only. Coin-to-coin and stablecoin swaps, transfers and coins bought before that window are left out. Network fees are counted.`;
-        if (!d.coins.length) { out.innerHTML = `<div class="card"><div class="empty">No SOL swaps found in this wallet's last ${d.scanned} swap transactions. Wallets that trade with SOL show their coins here.</div></div><p class="note" style="margin-top:8px">${esc(scope)}</p>`; return; }
+        const covers = `<details class="ut-more" style="margin-top:10px"><summary>${icon("chevron-right")}What this covers</summary><p class="note">${esc(scope)}</p></details>`;
+        if (!d.coins.length) { out.innerHTML = `<div class="card"><div class="empty">No SOL swaps found in this wallet's last ${d.scanned} swap transactions. Wallets that trade with SOL show their coins here.</div>${covers}</div>`; return; }
         const row = (c) => `<div class="row" data-mint="${esc(c.mint)}">${avatar(m.get(c.mint))}<div class="row-main"><div class="row-name">${esc(nameOf(m, c.mint))}</div>
             <div class="row-sub num">${c.buys} buy${c.buys === 1 ? "" : "s"} · ${c.sells} sell${c.sells === 1 ? "" : "s"} · in ${fmt.sol(c.solIn)} · out ${fmt.sol(c.solOut)}${c.held ? " · still held" : ""}</div></div>
-            <div class="row-r">${c.realised == null ? `<span class="muted">${c.unmatched ? "Bought earlier" : "Not sold yet"}</span>` : `<span class="num ${tone(c.realised)}">${signed(c.realised)} SOL</span>${fmt.pct(c.pct)}`}</div>${c.realised == null ? "" : `<button class="btn btn-ghost btn-sm wl-x" data-card="${esc(c.mint)}" aria-label="Create PnL card for ${esc(nameOf(m, c.mint))}">${icon("receipt")}Card</button>`}</div>`;
+            <div class="row-r">${c.realised == null ? `<span class="muted">${c.unmatched ? "Bought earlier" : "Not sold yet"}</span>` : `<span class="num ${tone(c.realised)}">${signed(c.realised)} SOL</span>${fmt.pct(c.pct)}`}</div>${c.realised == null ? "" : `<button class="btn btn-ghost btn-sm wl-x" data-card="${esc(c.mint)}" aria-label="Create PnL card for ${esc(nameOf(m, c.mint))}">${icon("receipt")}<span class="row-hide-sm">Card</span></button>`}</div>`;
+        // Coins with a realised PnL first; the rest (not sold, or bought before the window) fold away under them.
+        const sold = d.coins.filter((c) => c.realised != null), open = d.coins.filter((c) => c.realised == null);
+        const rows = (cs) => `<div class="rows">${cs.map(row).join("")}</div>`;
         out.innerHTML = `
           <div class="card"><div class="card-h"><h2>Realised PnL</h2><span class="muted num">${esc(period(d))}</span></div>
-            <div class="wl-big num ${tone(t.realised)}">${signed(t.realised)} SOL</div>
-            <div class="stats" style="margin:14px 0 0"><div><span class="label">Return</span><span class="num">${t.pct == null ? "–" : fmt.pct(t.pct)}</span></div><div><span class="label">Win rate</span><span class="num">${t.winRate == null ? "–" : t.winRate + "%"}</span></div><div><span class="label">Coins closed</span><span class="num">${t.closed}</span></div><div><span class="label">Cost of sold coins</span><span class="num">${fmt.sol(t.cost)} SOL</span></div></div>
-            <p class="note" style="margin-top:10px">${esc(scope)}</p></div>
-          <div class="card wl-card wl-sec"><div class="card-h"><h2>Share card</h2></div><canvas data-cv aria-label="PnL share card"></canvas>
+            ${t.closed ? `<div class="big ${tone(t.realised)}">${signed(t.realised)} SOL</div>
+            <div class="stats" style="margin:14px 0 0"><div><span class="label">Return</span><span class="num">${t.pct == null ? "–" : fmt.pct(t.pct)}</span></div><div><span class="label">Win rate</span><span class="num">${t.winRate == null ? "–" : t.winRate + "%"}</span></div><div><span class="label">Coins closed</span><span class="num">${t.closed}</span></div><div><span class="label">Cost of sold coins</span><span class="num">${fmt.sol(t.cost)} SOL</span></div></div>`
+            : `<p class="muted">No coin here was both bought and sold with SOL in this window, so there's no realised PnL yet.</p>`}
+            ${covers}</div>
+          <div class="card wl-card wl-sec"${t.closed ? "" : " hidden"}><div class="card-h"><h2>Share card</h2></div><canvas data-cv aria-label="PnL share card"></canvas>
             <div class="wl-acts"><button class="btn" data-dl>${icon("download")}Download PNG</button>${B.copyBtn(d.address)}</div></div>
           <div class="card wl-card wl-sec" data-coinbox hidden><div class="card-h"><h2 data-coinh>Coin card</h2></div><canvas data-ccv aria-label="Coin PnL card"></canvas>
             <div class="wl-acts"><button class="btn" data-cdl>${icon("download")}Download PNG</button></div></div>
-          <div class="card wl-sec"><div class="card-h"><h2>Coins</h2><span class="muted num">${d.coins.length}</span></div><div class="rows">${d.coins.map(row).join("")}</div></div>`;
+          <div class="card wl-sec"><div class="card-h"><h2>Coins</h2><span class="muted num">${d.coins.length}</span></div>${sold.length ? rows(sold) : ""}
+            ${open.length ? (sold.length ? `<details class="ut-more" style="margin-top:6px"><summary>${icon("chevron-right")}${open.length} more with no realised PnL</summary>${rows(open)}</details>` : rows(open)) : ""}</div>`;
         const cv = $("[data-cv]", out);
         // Draw once fonts are ready so the card uses Geist, not a fallback.
         (document.fonts?.ready || Promise.resolve()).then(() => { if (alive(root)) drawCard(cv, d, m); });
@@ -190,7 +194,7 @@
     id: "watchlist", group: "Wallets", title: "Wallet watchlist", desc: "Follow up to 10 wallets and their latest swaps", icon: "eye", order: 20,
     render(root) {
       const el = page(root, "Wallet watchlist", "Save up to 10 wallets with a label. Balances and latest swaps refresh every 30 seconds while this page is open.");
-      el.innerHTML = `<div class="card"><div class="wl-form"><input class="input mono" data-a placeholder="Wallet address" autocomplete="off" spellcheck="false"><input class="input" data-l placeholder="Label (optional)" maxlength="32" autocomplete="off"><button class="btn" data-add>${icon("plus")}Add</button></div><p class="note" style="margin-top:8px">Saved in this browser only.</p></div><div data-list class="wl-sec"></div>`;
+      el.innerHTML = `<div class="card"><div class="wl-form"><input class="input mono" data-a placeholder="Wallet address" aria-label="Wallet address" autocomplete="off" spellcheck="false"><input class="input" data-l placeholder="Label (optional)" aria-label="Label" maxlength="32" autocomplete="off"><button class="btn" data-add>${icon("plus")}Add wallet</button></div><p class="note" style="margin-top:8px">Saved in this browser only.</p></div><div data-list class="wl-sec"></div>`;
       const list = $("[data-list]", el), seen = new Map();
       const add = () => {
         const a = $("[data-a]", el).value.trim(), label = $("[data-l]", el).value.trim().slice(0, 32), w = store.get(WL, []);
@@ -199,18 +203,19 @@
         if (w.length >= MAX_WATCH) return toast(`You can watch up to ${MAX_WATCH} wallets. Remove one first.`, "err");
         store.set(WL, [...w, { address: a, label }]); $("[data-a]", el).value = $("[data-l]", el).value = ""; refresh();
       };
-      $("[data-add]", el).onclick = add; $("[data-l]", el).onkeydown = (e) => { if (e.key === "Enter") add(); };
+      $("[data-add]", el).onclick = add; $("[data-a]", el).onkeydown = $("[data-l]", el).onkeydown = (e) => { if (e.key === "Enter") add(); };
 
       function paint(bal = new Map()) {
         const w = store.get(WL, []);
-        if (!w.length) { list.innerHTML = `<div class="card"><div class="empty">Wallets you add appear here with their SOL balance and latest swaps.</div></div>`; return; }
-        list.innerHTML = `<div class="card"><div class="rows">${w.map((x) => {
+        if (!w.length) { list.innerHTML = ""; return; }
+        list.innerHTML = `<div class="card" style="padding:6px 8px">${w.map((x) => {
           const s = seen.get(x.address);
           const lines = !s ? `<div class="dim">Loading swaps…</div>` : s.error ? `<div class="dim">${esc(s.error)}</div>` : !s.d.swaps.length ? `<div class="dim">No SOL swaps in its last 10 swap transactions.</div>`
-            : s.d.swaps.slice(0, 3).map((sw) => `<div><span>${sw.side === "buy" ? "Bought" : "Sold"} ${esc(nameOf(s.m, sw.mint))}</span><span class="num">${fmt.sol(sw.lamports)} SOL · ${fmt.ago(sw.time ? new Date(sw.time * 1000).toISOString() : null)}</span></div>`).join("");
-          return `<div class="row wl-row"><div class="row-main"><div class="row-name">${esc(x.label || fmt.short(x.address))}</div><div class="row-sub">${B.copyBtn(x.address)} <a class="muted" href="#/pnl-card/${esc(x.address)}">PnL</a> · <a class="muted" href="#/wallet-lookup/${esc(x.address)}">Holdings</a></div><div class="wl-swaps muted">${lines}</div></div>
-            <div class="row-r"><span class="num">${bal.has(x.address) ? fmt.sol(bal.get(x.address)) + " SOL" : "–"}</span></div><button class="icon-btn wl-x" data-rm="${esc(x.address)}" aria-label="Remove ${esc(x.label || x.address)}">${icon("x")}</button></div>`;
-        }).join("")}</div></div>`;
+            : s.d.swaps.slice(0, 3).map((sw) => `<div><span><span class="${sw.side === "buy" ? "up" : "down"}">${sw.side === "buy" ? "Bought" : "Sold"}</span> ${esc(nameOf(s.m, sw.mint))}</span><span class="num">${fmt.sol(sw.lamports)} SOL · ${fmt.ago(sw.time ? new Date(sw.time * 1000).toISOString() : null)}</span></div>`).join("");
+          return `<div class="wl-item"><div class="wl-top"><div class="row-main"><div class="row-name">${esc(x.label || fmt.short(x.address))}</div><div class="row-sub">${B.copyBtn(x.address)} · <a class="muted" href="#/pnl-card/${esc(x.address)}">PnL</a> · <a class="muted" href="#/wallet-lookup/${esc(x.address)}">Coins</a></div></div>
+            <span class="num" style="flex:none">${bal.has(x.address) ? fmt.sol(bal.get(x.address)) + " SOL" : "–"}</span><button class="icon-btn wl-x" data-rm="${esc(x.address)}" aria-label="Remove ${esc(x.label || x.address)}">${icon("x")}</button></div>
+            <div class="wl-swaps muted">${lines}</div></div>`;
+        }).join("")}</div>`;
         list.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => { store.set(WL, store.get(WL, []).filter((x) => x.address !== b.dataset.rm)); seen.delete(b.dataset.rm); refresh(); }));
       }
       let last = new Map();
@@ -265,11 +270,11 @@
     render(root, arg) {
       const el = page(root, "Price alerts", "Set a price above or below for any coin. Alerts only run while this site is open in a tab, checked every 30 seconds.");
       const s = { dir: "above", coin: null };
-      el.innerHTML = `<div class="card tool-narrow">
+      el.innerHTML = `<div class="card">
           <div class="field"><label for="alMint">Coin address</label><input class="input mono" id="alMint" placeholder="Paste a coin address" autocomplete="off" spellcheck="false" value="${esc(ADDR.test(arg || "") ? arg : "")}"></div>
           <div data-coin class="note" style="margin:-4px 0 12px"></div>
-          <div class="seg" data-dir><button data-d="above" class="on">Above</button><button data-d="below">Below</button></div>
-          <div class="field" style="margin-top:12px"><label for="alUsd">Price in USD</label><input class="input num" id="alUsd" inputmode="decimal" placeholder="0.00" autocomplete="off"></div>
+          <div class="field"><label>Alert when the price goes</label><div class="seg full" data-dir><button data-d="above" class="on">Above</button><button data-d="below">Below</button></div></div>
+          <div class="field"><label for="alUsd">Price in USD</label><input class="input num" id="alUsd" inputmode="decimal" placeholder="0.00" autocomplete="off"></div>
           <button class="btn btn-wide" data-add>${icon("target")}Add alert</button>
           <div data-perm style="margin-top:12px"></div></div>
         <div data-list class="wl-sec"></div>`;
@@ -305,8 +310,8 @@
       function paint() {
         const all = store.get(AL, []);
         if (!all.length) { list.innerHTML = `<div class="card"><div class="empty">Alerts you add appear here with the latest price.</div></div>`; return; }
-        list.innerHTML = `<div class="card"><div class="rows">${all.map((a) => `<div class="row"><div class="row-main"><div class="row-name">${esc(a.symbol || fmt.short(a.mint))} ${esc(a.dir)} ${fmt.price(a.target)}</div><div class="row-sub">${a.hit ? `Hit ${fmt.ago(new Date(a.hit).toISOString())} ago` : "Waiting"}</div></div>
-          <div class="row-r"><span class="num">${a.now != null ? fmt.price(a.now) : "–"}</span></div><button class="icon-btn wl-x" data-rm="${esc(a.id)}" aria-label="Remove alert">${icon("x")}</button></div>`).join("")}</div></div>`;
+        list.innerHTML = `<div class="card" style="padding:6px 8px"><div class="rows">${all.map((a) => `<div class="row ut-row-x"><div class="row-main"><div class="row-name">${esc(a.symbol || fmt.short(a.mint))} ${esc(a.dir)} ${fmt.price(a.target)}</div><div class="row-sub">${a.hit ? `<span class="up">Hit ${fmt.ago(new Date(a.hit).toISOString())} ago</span>` : "Waiting"}</div></div>
+          <div class="row-r">${a.now != null ? `<span class="num">${fmt.price(a.now)}</span><span class="row-sub">now</span>` : ""}</div><button class="icon-btn wl-x" data-rm="${esc(a.id)}" aria-label="Remove alert">${icon("x")}</button></div>`).join("")}</div></div>`;
         list.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => { store.set(AL, store.get(AL, []).filter((a) => a.id !== b.dataset.rm)); paint(); }));
       }
       alertsPage = Object.assign(root, { paint });
@@ -328,9 +333,8 @@
       const el = page(root, "Wallet lookup", "See what any wallet holds and what it's worth. Read-only.");
       el.innerHTML = `<div data-f></div><div data-out class="wl-sec"></div>`;
       const out = $("[data-out]", el);
-      const inp = addrForm($("[data-f]", el), { value: ADDR.test(arg || "") ? arg : "", button: "Look up", onGo: (a) => (location.hash = `#/wallet-lookup/${a}`) });
+      const inp = addrForm($("[data-f]", el), { value: ADDR.test(arg || "") ? arg : "", button: "Look up", icon: "user-search", onGo: (a) => (location.hash = `#/wallet-lookup/${a}`) });
       if (!ADDR.test(arg || "")) {
-        out.innerHTML = `<div class="card"><div class="empty">Enter any wallet to see its coins and their value.</div></div>`;
         if (window.wallet.address && !inp.value) inp.value = window.wallet.address;
         return;
       }
@@ -348,8 +352,7 @@
           [m, p] = await Promise.all([metas(ids), Promise.all(M.chunks(ids, 50).map((g) => api(`/api/prices?ids=${g.join(",")}`).catch(() => ({})))).then((x) => Object.assign({}, ...x))]);
         } catch (e) {
           if (!alive(root)) return;
-          out.innerHTML = `<div class="card"><div class="empty">${esc(e.message)} <button class="btn btn-ghost btn-sm" data-retry>Try again</button></div></div>`;
-          $("[data-retry]", out).onclick = () => load(a);
+          failed(out, e.message, () => load(a));
           return;
         }
         if (!alive(root)) return;
@@ -360,11 +363,11 @@
         const solUsd = usd(sol, 9, SOL), total = rows.reduce((t, r) => t + (r.usd ?? 0), solUsd ?? 0), unpriced = rows.filter((r) => r.usd == null).length;
         const row = (r) => `<div class="row" data-mint="${esc(r.mint)}">${avatar(m.get(r.mint))}<div class="row-main"><div class="row-name">${esc(r.name)}</div><div class="row-sub num">${TM.units(r.raw, r.decimals)} ${esc(m.get(r.mint)?.symbol || "")}${r.frozen ? " · frozen" : ""}</div></div><div class="row-r"><span class="num">${r.usd == null ? "–" : fmt.usd(r.usd)}</span></div></div>`;
         out.innerHTML = `
-          <div class="card"><div class="card-h"><h2>Total value</h2>${B.copyBtn(a)}</div><div class="wl-big num">${total > 0 ? fmt.usd(total) : "$0"}</div>
-            ${unpriced ? `<p class="note">${unpriced} ${unpriced === 1 ? "coin has" : "coins have"} no price yet and ${unpriced === 1 ? "isn't" : "aren't"} counted.</p>` : ""}
+          <div class="card"><div class="card-h"><h2>Total value</h2>${B.copyBtn(a)}</div><div class="big">${solUsd == null ? "–" : total > 0 ? fmt.usd(total) : "$0"}</div>
+            ${solUsd == null ? `<p class="note">Prices couldn't be read right now. Refresh to try again.</p>` : unpriced ? `<p class="note">${unpriced} ${unpriced === 1 ? "coin has" : "coins have"} no price yet and ${unpriced === 1 ? "isn't" : "aren't"} counted.</p>` : ""}
             <div class="wl-acts"><a class="btn btn-ghost btn-sm" href="#/pnl-card/${esc(a)}">${icon("receipt")}PnL card</a><button class="btn btn-ghost btn-sm" data-reload>${icon("refresh-cw")}Refresh</button></div></div>
           <div class="card wl-sec"><div class="card-h"><h2>Coins</h2><span class="muted num">${rows.length}</span></div><div class="rows">
-            <div class="row">${avatar(m.get(SOL))}<div class="row-main"><div class="row-name">SOL</div><div class="row-sub num">${fmt.sol(sol)} SOL</div></div><div class="row-r"><span class="num">${solUsd == null ? "–" : fmt.usd(solUsd)}</span></div></div>
+            <div class="row ut-row-x">${avatar(m.get(SOL))}<div class="row-main"><div class="row-name">SOL</div><div class="row-sub num">${fmt.sol(sol)} SOL</div></div><div class="row-r"><span class="num">${solUsd == null ? "–" : fmt.usd(solUsd)}</span></div></div>
             ${rows.map(row).join("")}</div>
             ${rows.length ? "" : `<div class="empty">This wallet holds no coins, only SOL.</div>`}</div>`;
         $("[data-reload]", out).onclick = () => load(a);

@@ -20,6 +20,9 @@ import { wrapped } from "./wrapped.js";
 import { walletscan } from "./walletscan.js";
 import { markets } from "./markets.js";
 import { pay } from "./pay.js";
+import { proof } from "./proof.js";
+import { privacy } from "./privacy.js";
+import { rings } from "./rings.js";
 
 const edge = (s) => ({ "cache-control": `public, max-age=${s}` });
 
@@ -125,6 +128,9 @@ async function api(req, env, ctx, url) {
   if (path.startsWith("/api/otc/")) return otc(req, env, url, { body, limited, refuseBlocked, json });
   if (path.startsWith("/api/flow/")) return tokenFlow(req, env, url, { body, limited, json });
   if (path.startsWith("/api/wrapped/")) return wrapped(req, env, url, { body, limited, refuseBlocked, json });
+  if (path.startsWith("/api/rings/")) return rings(req, env, url, { body, limited, json });
+  if (path.startsWith("/api/privacy/")) return privacy(req, env, url, { limited, json });
+  if (path.startsWith("/api/proof/")) return proof(req, env, url, { body, limited, json });
   if (path.startsWith("/api/pay/")) return pay(req, env, url, { body, limited, json });
   if (path.startsWith("/api/markets/")) return markets(req, env, url, { body, limited, refuseBlocked, json });
   if (path.startsWith("/api/walletscan/")) return walletscan(req, env, url, { limited, json });
