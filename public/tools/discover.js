@@ -32,6 +32,7 @@
             if (!alive(root)) return;
             $("#list", root).innerHTML = list.length ? `<div class="rows">${list.map((c) => coinRow(c, kind === "live" ? { right: `<span class="num">${fmt.usd(c.mcap)}</span><span class="row-sub">${c.viewers > 0 ? fmt.num(c.viewers) + " watching" : ""}</span>` }
               // Price in the list; market cap is on the coin page a click away. Rows without a price keep market cap.
+              : kind === "volume" ? { right: B.volRight(c) }
               : id === "trending" && c.price != null ? { right: `<span class="num">${fmt.price(c.price)}</span>${fmt.pct(c.change1h ?? c.change24h)}` } : {})).join("")}</div>` : `<div class="empty">Nothing here right now. Tokens show up here as they start trading.</div>`;
           } catch (e) { if (alive(root)) $("#list", root).innerHTML = `<div class="empty">${esc(e.message)} <button class="btn btn-ghost btn-sm" id="retry">Try again</button></div>`; $("#retry", root)?.addEventListener("click", load); }
         };
@@ -40,7 +41,7 @@
       },
     });
   }
-  feedPage({ id: "trending", title: "Trending", desc: "Solana tokens moving in the last hour.", icon: "flame", order: 10, kinds: [["trending", "Trending"], ["traded", "Most traded"]] });
+  feedPage({ id: "trending", title: "Trending", desc: "Solana coins with the most trading volume in the last 24 hours, and what's moving in the last hour.", icon: "flame", order: 10, kinds: [["volume", "24h volume"], ["trending", "Moving now"], ["traded", "Most traded, 1h"]] });
   feedPage({ id: "new", title: "New coins", desc: "The newest Solana tokens with a pool.", icon: "sparkles", order: 20, kinds: [["new", "New"]] });
   feedPage({ id: "live", title: "Live on pump.fun", desc: "Coins streaming on pump.fun right now.", icon: "radio", order: 30, kinds: [["live", "Live"]] });
 

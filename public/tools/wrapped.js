@@ -11,7 +11,7 @@
     .wr-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
     .wr-bars{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;align-items:end;height:96px;margin-top:6px}
     .wr-bars div{background:var(--line);border-radius:3px 3px 0 0;min-height:2px}
-    .wr-bars div.on{background:var(--text)}
+    .wr-bars div.on{background:var(--accent)}
     .wr-mo{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;margin-top:6px;font-size:11px;color:var(--faint);text-align:center}
   </style>`);
 

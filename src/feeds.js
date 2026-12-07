@@ -40,14 +40,21 @@ export function fromPump(c) {
   };
 }
 
+// Coins people trade, not plumbing: drop tokenized stocks, staked SOL, stablecoins and LP / vault tokens.
+const NOT_COINS = new Set(["stocks", "rwa", "xstocks", "equities", "lst"]);
+// shortcut: bridged majors from other chains are matched by symbol; switch to a mint list if a Solana coin gets caught.
+const BRIDGED = /^((cb|w|z|t|x)?btc|w?eth|zec|hype|w?near|doge|pepe|xmr|xrp|sui|bnb|avax|link|ltc|ada|trx|ton|wbnb)$/i;
+export const isCoin = (t) => !(t.tags || []).some((g) => NOT_COINS.has(g)) && !BRIDGED.test(t.symbol || "") && !/^(w?usd|usd[a-z0-9]*|.*usd[ct]?|eurc|pyusd|jlp|jupsol|msol|jitosol|bsol)$/i.test(t.symbol || "");
+
 export async function feed(env, kind) {
   if (kind === "live") {
     const a = await getJson(`${PF}/coins/currently-live?limit=48&offset=0&includeNsfw=false`);
     return a.map(fromPump);
   }
-  const path = { trending: "toptrending/1h?limit=100", traded: "toptraded/1h?limit=100", new: "recent" }[kind];
+  const path = { trending: "toptrending/1h?limit=100", traded: "toptraded/1h?limit=100", volume: "toptraded/24h?limit=100", new: "recent" }[kind];
   if (!path) throw new HttpError(404, "No such feed.");
   const a = await getJson(`${JT}/${path}`, jh(env));
+  if (kind === "volume") return a.filter(isCoin).map(fromJup).filter((c) => c.vol24h > 0).sort((x, y) => y.vol24h - x.vol24h).slice(0, 48);
   return a.slice(0, 48).map(fromJup);
 }
 

@@ -182,6 +182,8 @@
     const r = right === "mcap" ? `<span class="num">${fmt.usd(c.mcap)}</span>${fmt.pct(c.change1h ?? c.change24h)}` : right;
     return `<div class="row" data-mint="${esc(c.mint)}">${avatar(c)}<div class="row-main"><div class="row-name">${esc(c.name || c.symbol)}</div><div class="row-sub">${esc(c.symbol || "")}${c.created ? ` · ${fmt.ago(c.created)}` : ""}${c.graduated === false ? " · on the curve" : ""}</div></div><div class="row-r">${r}</div>${action}</div>`;
   }
+  // 24h volume with the 24h move under it: the row's headline for volume lists.
+  const volRight = (c) => `<span class="num">${fmt.usd(c.vol24h)}</span><span class="row-sub">${fmt.pct(c.change24h)}</span>`;
   const skeleton = (n = 6) => `<div class="rows">${Array.from({ length: n }, () => `<div class="skel skel-row"></div>`).join("")}</div>`;
   function copyBtn(text, label) { return `<button class="addr" data-copy="${esc(text)}">${esc(label ?? fmt.short(text))}${icon("copy")}</button>`; }
   document.addEventListener("click", (e) => {
@@ -261,12 +263,12 @@
           <div class="hero-cta"><a class="btn" href="#/basket">${icon("shopping-basket")}Build a basket</a><button class="btn btn-ghost" id="heroSearch">${icon("search")}Find a tool or coin <kbd>Ctrl K</kbd></button></div></section>
         ${pinned.length ? `<div class="sec-h"><h2>Pinned</h2></div><div class="tiles">${pinned.map(tile).join("")}</div>` : ""}
         ${recent.length ? `<div class="sec-h"><h2>Recent</h2></div><div class="tiles">${recent.map(tile).join("")}</div>` : ""}
-        <div class="sec-h"><h2>Trending on Solana</h2><a href="#/trending">See all</a></div>
+        <div class="sec-h"><h2>Top volume on Solana, 24h</h2><a href="#/trending">See all</a></div>
         <div class="card" style="padding:6px" id="homeFeed">${skeleton(5)}</div>
         ${GROUPS.map((g) => byGroup(g).length ? `<div class="sec-h"><h2>${g}</h2><span class="muted num">${byGroup(g).length}</span></div><div class="tiles">${byGroup(g).map(tile).join("")}</div>` : "").join("")}`;
       $("#heroSearch", root).onclick = openPalette;
-      api("/api/feed/trending").then((list) => { if (alive(root)) $("#homeFeed", root).innerHTML = list.length ? `<div class="rows">${list.slice(0, 6).map((c) => coinRow(c)).join("")}</div>` : `<div class="empty">Trending Solana tokens appear here.</div>`; })
-        .catch(() => { if (alive(root)) $("#homeFeed", root).innerHTML = `<div class="empty">Couldn't load trending coins. <a href="#/trending" class="muted">Try again</a></div>`; });
+      api("/api/feed/volume").then((list) => { if (alive(root)) $("#homeFeed", root).innerHTML = list.length ? `<div class="rows">${list.slice(0, 8).map((c) => coinRow(c, { right: volRight(c) })).join("")}</div>` : `<div class="empty">The coins with the most trading in the last 24 hours appear here.</div>`; })
+        .catch(() => { if (alive(root)) $("#homeFeed", root).innerHTML = `<div class="empty">Couldn't load top volume. <a href="#/trending" class="muted">Try again</a></div>`; });
     },
   };
 
@@ -282,6 +284,6 @@
   window.B = {
     tool, tools, render, route, alive, start() { paintIcons(); renderNav(); paintWallet(); window.wallet.restore(); window.addEventListener("hashchange", render); render(); },
     $, esc, icon, fmt, toRaw, api, post, rpc, wait, sendSigned, watch, solscan, toast, confirm: confirmDialog, busy, fail,
-    avatar, coinRow, skeleton, copyBtn, needWallet, connect, config: () => config, get cfg() { return cfg; }, blockedNotice, openPalette, store,
+    avatar, coinRow, volRight, skeleton, copyBtn, needWallet, connect, config: () => config, get cfg() { return cfg; }, blockedNotice, openPalette, store,
   };
 })();

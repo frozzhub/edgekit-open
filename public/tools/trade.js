@@ -56,7 +56,7 @@
     .tr-res a{text-decoration:underline;text-underline-offset:2px}
     /* a 32px hit area around the 16px box: on a phone a near miss would open the coin page instead */
     .check.tr-chk input{width:32px;height:32px;margin:-8px;border:8px solid transparent;border-radius:12px;background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--line2)}
-    .check.tr-chk input:checked{border-color:transparent;background:var(--text) padding-box;box-shadow:none}
+    .check.tr-chk input:checked{border-color:transparent;background:var(--accent) padding-box;box-shadow:none}
     .check.tr-chk input:focus-visible{outline:3px solid var(--ring);outline-offset:-7px}
   </style>`);
 

@@ -26,7 +26,7 @@
 .bk-lab{display:flex;align-items:center;gap:8px;height:32px;min-width:0;overflow:hidden}
 .bk-lab .av{width:min(32px,100cqw);height:auto;aspect-ratio:1;border-radius:8px}
 .bk-lab b{font:500 12.5px var(--mono);color:var(--soft);white-space:nowrap}
-.bk-fill{height:6px;border-radius:3px;background:var(--text)}
+.bk-fill{height:6px;border-radius:3px;background:var(--accent)}
 .bk-seg:nth-child(even) .bk-fill{opacity:.55}
 .bk-seg.bk-gap .bk-fill,.bk-seg.bk-ph .bk-fill{background:none;border:1px dashed var(--line2);opacity:1}
 .bk-strip.bk-over .bk-fill{background:var(--amber)}
