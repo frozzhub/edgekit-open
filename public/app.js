@@ -259,8 +259,8 @@
       const tile = (t) => `<a class="tile" href="#/${t.id}">${icon(t.icon)}<div><b>${esc(t.title)}</b><span>${esc(t.desc || "")}</span></div></a>`;
       root.innerHTML = `
         <section class="hero"><h1>Every Solana tool. One place.</h1>
-          <p>Trade, launch, clean up your wallet, and buy a basket of coins in one approval. You sign everything; we never hold your coins.</p>
-          <div class="hero-cta"><a class="btn" href="#/basket">${icon("shopping-basket")}Build a basket</a><button class="btn btn-ghost" id="heroSearch">${icon("search")}Find a tool or coin <kbd>Ctrl K</kbd></button></div></section>
+          <p>Trade, launch, check a coin and clean up your wallet. You sign everything; we never hold your coins.</p>
+          <div class="hero-cta"><button class="btn" id="heroSearch">${icon("search")}Find a tool or coin <kbd>Ctrl K</kbd></button></div></section>
         ${pinned.length ? `<div class="sec-h"><h2>Pinned</h2></div><div class="tiles">${pinned.map(tile).join("")}</div>` : ""}
         ${recent.length ? `<div class="sec-h"><h2>Recent</h2></div><div class="tiles">${recent.map(tile).join("")}</div>` : ""}
         <div class="sec-h"><h2>Top volume on Solana, 24h</h2><a href="#/trending">See all</a></div>
