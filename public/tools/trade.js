@@ -48,6 +48,20 @@
     .tr-pad{width:16px;flex:none}
     .tr-res{margin-bottom:14px}
     .tr-unpriced{margin-top:6px}
+    .pf-sum{--pf1:var(--brand);--pf2:color-mix(in srgb,var(--brand) 45%,var(--bg))}
+    .pf-sum .card-h{margin-bottom:6px}
+    .pf-acts{display:flex;gap:6px}
+    .pf-rule{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin-top:6px;font-size:13px}
+    .pf-tank{display:flex;gap:2px;height:10px;margin-top:18px;border-radius:3px;overflow:hidden}
+    .pf-tank i{min-width:3px}
+    .pf-key{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:12px}
+    .pf-key>span{display:inline-flex;align-items:center;gap:6px}
+    .pf-key i{width:8px;height:8px;border-radius:2px;flex:none}
+    .pf-red{display:inline-block;width:3.2em;height:.7em;border-radius:3px;background:var(--line2);vertical-align:middle}
+    .big .pf-red{width:3.6em;height:.55em}
+    .pf-more{margin-top:10px}
+    .pf-more a{text-decoration:underline;text-underline-offset:2px}
+    @media (max-width:480px){.pf-rl{display:none}}
     .tr-res .verdict{margin-bottom:8px}
     .tr-res .verdict>div{min-width:0;overflow-wrap:anywhere}
     .tr-res .verdict .icon-btn{margin:-6px -6px 0 auto;flex:none}
@@ -292,12 +306,15 @@
       if (!owner) return;
       box.innerHTML = `<div class="card">${skeleton(6)}</div>`;
       try { await ready; await B.config(); } catch (e) { box.innerHTML = notice(e.message); return; }
-      let rows = [];
+      let rows = [], metas = new Map(), acts = null, tab = "bal", hide = B.store.get("pf-hide", false);
       const selected = new Set();
+      // Hidden figures become a grey bar, as on Confidential's portfolio.
+      const fig = (h) => (hide ? `<span class="pf-red" aria-label="Hidden"></span>` : h);
+      const share = (n) => (n < 1 ? "<1%" : Math.round(n) + "%");
 
       async function load() {
         box.innerHTML = `<div class="card">${skeleton(6)}</div>`;
-        let sol, prices, metas;
+        let sol, prices;
         try {
           const b = await balances(owner);
           sol = b.sol;
@@ -314,6 +331,13 @@
           return;
         }
         if (!alive(root)) return;
+        last = { sol, prices };
+        paint();
+      }
+      let last = null;
+      function paint() {
+        if (!last || !alive(root)) return;
+        const { sol, prices } = last;
         // USD values are display only (floats are fine here; nothing below reaches a transaction).
         const usdOf = (raw, dec, mint) => { const p = prices[mint]?.usd; return p == null ? null : (Number(raw) / 10 ** dec) * p; };
         for (const r of rows) { r.meta = metas.get(r.mint); r.usd = usdOf(r.raw, r.decimals, r.mint); r.name = r.meta?.name || r.meta?.symbol || fmt.short(r.mint); r.sellable = !r.frozen && r.mint !== SOL; }
@@ -324,30 +348,73 @@
         const blocked = B.cfg.blocked;
         for (const m of [...selected]) if (!rows.some((r) => r.mint === m && r.sellable)) selected.delete(m);
 
+        const pctOf = (u) => (total > 0 && u > 0 ? (u / total) * 100 : 0);
         const row = (r) => `<div class="row" data-mint="${esc(r.mint)}">
           ${r.sellable && !blocked ? `<span class="check tr-chk"><input type="checkbox" data-sel="${esc(r.mint)}" aria-label="Select ${esc(r.name)}" ${selected.has(r.mint) ? "checked" : ""}></span>` : `<span class="tr-pad"></span>`}
-          ${avatar(r.meta)}<div class="row-main"><div class="row-name">${esc(r.name)}</div><div class="row-sub num">${M.units(r.raw, r.decimals)} ${esc(r.meta?.symbol || "")}</div></div>
-          <div class="row-r"><span class="num">${r.usd == null ? "–" : fmt.usd(r.usd)}</span></div>
+          ${avatar(r.meta)}<div class="row-main"><div class="row-name">${esc(r.name)}</div><div class="row-sub num">${fig(`${M.units(r.raw, r.decimals)} ${esc(r.meta?.symbol || "")}`)}</div></div>
+          <div class="row-r"><span class="num">${r.usd == null ? "–" : fig(fmt.usd(r.usd))}</span>${pctOf(r.usd) >= 1 ? `<span class="row-sub num">${share(pctOf(r.usd))}</span>` : ""}</div>
           ${r.frozen ? `<span class="row-act tag warn" title="The coin's issuer froze this account, so it can't be sold">Frozen</span>` : r.sellable && !blocked ? `<a class="btn btn-ghost btn-sm row-act" href="#/swap/${esc(r.mint)}/sell">Sell</a>` : ""}</div>`;
+        // The bar: SOL and up to six coins of 1% or more as layers, two purples in turn, the rest as Other.
+        const parts = [{ name: "SOL", usd: solUsd }, ...rows].filter((x) => x.usd > 0).sort((x, y) => y.usd - x.usd);
+        const big = parts.filter((x) => pctOf(x.usd) >= 1).slice(0, 6), rest = total - big.reduce((n, x) => n + x.usd, 0);
+        const layers = [...big.map((x, i) => ({ name: x.name, usd: x.usd, tint: i % 2 ? "var(--pf2)" : "var(--pf1)" })), ...(pctOf(rest) >= 1 ? [{ name: "Other", usd: rest, tint: "var(--line2)" }] : [])];
+        const solPx = prices[SOL]?.usd;
         box.innerHTML = `
-          <div class="card"><div class="card-h"><h2>Total value</h2><button class="btn btn-ghost btn-sm" data-reload>${icon("refresh-cw")}Refresh</button></div>
-            <div class="big">${total > 0 ? fmt.usd(total) : "$0"}</div>
+          <div class="card pf-sum"><div class="card-h"><h2>Total value</h2><div class="pf-acts">
+              <button class="btn btn-ghost btn-sm" data-hide aria-pressed="${hide}">${icon(hide ? "eye" : "eye-off")}${hide ? "Show figures" : "Hide figures"}</button>
+              <button class="btn btn-ghost btn-sm" data-reload aria-label="Refresh">${icon("refresh-cw")}<span class="pf-rl">Refresh</span></button></div></div>
+            <div class="big">${fig(total > 0 ? fmt.usd(total) : "$0")}</div>
+            <div class="pf-rule muted">${solPx && total > 0 ? `${fig(`≈ ${(total / solPx).toFixed(2)} SOL`)} · ` : ""}${rows.length + 1} ${rows.length ? "coins" : "coin"} · ${B.copyBtn(owner)}</div>
+            ${layers.length && !hide ? `<div class="pf-tank" aria-hidden="true">${layers.map((l) => `<i style="flex:${pctOf(l.usd).toFixed(3)} 1 0;background:${l.tint}"></i>`).join("")}</div>
+              <div class="pf-key">${layers.map((l) => `<span><i style="background:${l.tint}"></i>${esc(l.name)} <span class="num muted">${share(pctOf(l.usd))}</span></span>`).join("")}</div>` : ""}
             ${unpriced ? `<p class="note tr-unpriced">${unpriced} ${unpriced === 1 ? "coin has" : "coins have"} no price yet and ${unpriced === 1 ? "isn't" : "aren't"} counted.</p>` : ""}</div>
           <div class="card">
-            ${rows.length ? `<div class="tr-bar"><span class="muted">${rows.length} ${rows.length === 1 ? "coin" : "coins"}</span>${blocked ? "" : `<button class="btn btn-sm" data-sellsel disabled>Sell selected</button>`}</div>` : ""}
-            ${blocked ? B.blockedNotice() : ""}
+            <div class="tr-bar"><div class="seg" role="tablist" aria-label="Portfolio"><button role="tab" data-tab="bal" aria-selected="${tab === "bal"}" class="${tab === "bal" ? "on" : ""}">Balances</button><button role="tab" data-tab="act" aria-selected="${tab === "act"}" class="${tab === "act" ? "on" : ""}">Activity</button></div>
+              ${tab === "bal" && rows.length && !blocked ? `<button class="btn btn-sm" data-sellsel disabled>Sell selected</button>` : ""}</div>
+            <div data-pane></div>
+          </div>`;
+        $("[data-reload]", box).onclick = () => { acts = null; load(); };
+        $("[data-hide]", box).onclick = () => { hide = !hide; B.store.set("pf-hide", hide); paint(); };
+        box.querySelectorAll("[data-tab]").forEach((t) => (t.onclick = () => { tab = t.dataset.tab; paint(); }));
+        const pane = $("[data-pane]", box);
+        if (tab === "act") return paintActs(pane);
+        pane.innerHTML = `${blocked ? B.blockedNotice() : ""}
             <div class="rows">
-              <div class="row"><span class="tr-pad"></span>${avatar(metas.get(SOL))}<div class="row-main"><div class="row-name">SOL</div><div class="row-sub num">${fmt.sol(sol)} SOL</div></div><div class="row-r"><span class="num">${solUsd == null ? "–" : fmt.usd(solUsd)}</span></div></div>
+              <div class="row"><span class="tr-pad"></span>${avatar(metas.get(SOL))}<div class="row-main"><div class="row-name">SOL</div><div class="row-sub num">${fig(`${fmt.sol(sol)} SOL`)}</div></div><div class="row-r"><span class="num">${solUsd == null ? "–" : fig(fmt.usd(solUsd))}</span>${pctOf(solUsd) >= 1 ? `<span class="row-sub num">${share(pctOf(solUsd))}</span>` : ""}</div></div>
               ${rows.map(row).join("")}
             </div>
-            ${rows.length ? "" : `<div class="empty">No coins in this wallet yet. Coins you buy show up here with their value.</div>`}
-          </div>`;
-        $("[data-reload]", box).onclick = load;
+            ${rows.length ? "" : `<div class="empty">No coins in this wallet yet. Coins you buy show up here with their value.</div>`}`;
         const sellBtn = $("[data-sellsel]", box);
         const paintSel = () => { if (!sellBtn) return; sellBtn.disabled = !selected.size; sellBtn.textContent = selected.size ? `Sell selected (${selected.size})` : "Sell selected"; };
         box.querySelectorAll("[data-sel]").forEach((c) => (c.onchange = () => { c.checked ? selected.add(c.dataset.sel) : selected.delete(c.dataset.sel); paintSel(); }));
         if (sellBtn) sellBtn.onclick = () => sellSelected(sellBtn);
         paintSel();
+      }
+
+      // Activity: the wallet's last 10 swaps (Helius, one call), newest first.
+      async function paintActs(pane) {
+        if (!acts) {
+          pane.innerHTML = skeleton(5);
+          try {
+            const d = await api(`/api/wallet/swaps?address=${owner}&n=10`);
+            const need = [...new Set(d.swaps.map((x) => x.mint))].filter((m) => !metas.has(m));
+            if (need.length) (await api(`/api/tokens?ids=${need.slice(0, 50).join(",")}`).catch(() => [])).forEach((c) => metas.set(c.mint, c));
+            acts = d.swaps;
+          } catch (e) { acts = { error: e.message }; }
+          if (!alive(root) || tab !== "act" || !pane.isConnected) return;
+        }
+        if (acts.error) {
+          pane.innerHTML = `<div class="empty">${esc(acts.error)} <button class="btn btn-ghost btn-sm" data-retry>Try again</button></div>`;
+          $("[data-retry]", pane).onclick = () => { acts = null; paintActs(pane); };
+          return;
+        }
+        pane.innerHTML = acts.length ? `<div class="rows">${acts.map((x) => {
+            const c = metas.get(x.mint), buy = x.side === "buy", name = c?.name || c?.symbol || fmt.short(x.mint);
+            return `<div class="row" data-mint="${esc(x.mint)}">${avatar(c)}<div class="row-main"><div class="row-name">${esc(name)}</div><div class="row-sub"><span class="${buy ? "up" : "down"}">${buy ? "Bought" : "Sold"}</span>${x.time ? ` · ${fmt.ago(new Date(x.time * 1000).toISOString())} ago` : ""}</div></div>
+              <div class="row-r"><span class="num">${fig(`${buy ? "−" : "+"}${fmt.sol(x.lamports)} SOL`)}</span></div>
+              <a class="icon-btn row-act" href="${esc(B.solscan(x.sig))}" target="_blank" rel="noopener" aria-label="View on Solscan" title="View on Solscan">${icon("external-link")}</a></div>`;
+          }).join("")}</div><p class="note pf-more">Your last swaps for SOL. Profit per coin is in <a href="#/pnl-card">PnL card</a>.</p>`
+          : `<div class="empty">No swaps for SOL in this wallet yet.</div>`;
       }
 
       function sellSelected(btn) {
