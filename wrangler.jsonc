@@ -5,7 +5,7 @@
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/m/*", "/s/*", "/p/*"] },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/m/*", "/s/*", "/p/*", "/mcp", "/openapi.json", "/llms.txt"] },
   "vars": {
     "SITE_NAME": "edgekit",
     // Optional: base URL of a RingScan (Privacy Rings indexer) for the Privacy check. Empty = that part shows as not checked.

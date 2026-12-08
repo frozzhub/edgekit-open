@@ -3,10 +3,21 @@ export class HttpError extends Error {
 }
 export const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
-export async function body(req) {
+export async function body(req, max = 64_000) {
   if (!/application\/json/.test(req.headers.get("content-type") || "")) throw new HttpError(415, "Send JSON.");
-  if (Number(req.headers.get("content-length") || 0) > 64_000) throw new HttpError(413, "That request is too big.");
-  try { return await req.json(); } catch { throw new HttpError(400, "That request couldn't be read."); }
+  if (Number(req.headers.get("content-length") || 0) > max) throw new HttpError(413, "That request is too big.");
+  // content-length can be missing (chunked), so count the bytes as they arrive (review AGENT-1 M2).
+  const parts = [], reader = req.body?.getReader();
+  let n = 0;
+  if (reader) for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > max) { reader.cancel().catch(() => {}); throw new HttpError(413, "That request is too big."); }
+    parts.push(value);
+  }
+  const buf = new Uint8Array(n); let o = 0; for (const p of parts) { buf.set(p, o); o += p.byteLength; }
+  try { return JSON.parse(new TextDecoder().decode(buf)); } catch { throw new HttpError(400, "That request couldn't be read."); }
 }
 export function sameOrigin(req, url) {
   const o = req.headers.get("origin");

@@ -23,6 +23,7 @@ import { pay } from "./pay.js";
 import { proof } from "./proof.js";
 import { privacy } from "./privacy.js";
 import { rings } from "./rings.js";
+import { agent, AGENT_PATH } from "./agent/index.js";
 
 const edge = (s) => ({ "cache-control": `public, max-age=${s}` });
 
@@ -139,10 +140,12 @@ async function api(req, env, ctx, url) {
   throw new HttpError(404, "Not found.");
 }
 
-export default {
-  async fetch(req, env, ctx) {
+// The whole Worker. The agent API (src/agent) runs tools by calling this again with an in-process request.
+export async function handle(req, env, ctx) {
     const url = new URL(req.url);
     try {
+      // Agents call from anywhere (CORS open, no cookies or sessions exist), so these skip the same-origin check.
+      if (AGENT_PATH.test(url.pathname)) return await agent(req, env, ctx, url, (r) => handle(r, env, ctx));
       if (url.pathname.startsWith("/m/")) return await launch(req, env, url, { body, limited, refuseBlocked, json });
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
       if (/^\/[sp]\//.test(url.pathname)) return await serveSite(env, url);
@@ -152,5 +155,6 @@ export default {
       console.error(e?.stack || e);
       return json({ error: "Something went wrong. Try again." }, 500);
     }
-  },
-};
+}
+
+export default { fetch: handle };

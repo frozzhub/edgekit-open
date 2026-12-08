@@ -61,7 +61,7 @@ export function cleanText(t) {
 
 // Pure: the chat messages for a text request. Exported for tests.
 export function textMessages(b, coin) {
-  const kind = KINDS[b.kind];
+  const kind = Object.hasOwn(KINDS, b.kind) ? KINDS[b.kind] : null;
   if (!kind) throw new HttpError(400, "Pick what to write.");
   const tone = TONES.includes(b.tone) ? b.tone : "plain";
   const name = clip(b.name, 60), symbol = sym(b.symbol), notes = clip(b.notes, 1500);
@@ -88,7 +88,7 @@ export function textMessages(b, coin) {
 }
 
 export function imagePrompt(b) {
-  if (!(b.kind in IMAGE_KINDS)) throw new HttpError(400, "Pick what to make.");
+  if (!Object.hasOwn(IMAGE_KINDS, b.kind)) throw new HttpError(400, "Pick what to make.");
   const p = clip(b.prompt, 600);
   if (p.length < 3) throw new HttpError(400, "Describe what you want in a few words.");
   return [p, IMAGE_KINDS[b.kind]].filter(Boolean).join(". ");
@@ -107,6 +107,7 @@ export async function ai(req, env, url, { body, json }) {
   await aiLimited(env, req);
 
   if (url.pathname === "/api/ai/write") {
+    if (!Object.hasOwn(KINDS, b.kind)) throw new HttpError(400, "Pick what to write.");
     let coin = null;
     if (b.mint) {
       if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(b.mint)) throw new HttpError(400, "That isn't a valid token address.");

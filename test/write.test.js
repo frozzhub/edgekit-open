@@ -70,3 +70,8 @@ test("cleanText strips preamble, markdown and $$", () => {
   assert.equal(cleanText("Here is your thread:\n\n**1/** gm $$WIF\n\n\n\n## Risks\nok"), "1/ gm $WIF\n\nRisks\nok");
   assert.equal(cleanText("Plain text stays."), "Plain text stays.");
 });
+
+test("kind lookups ignore inherited keys like constructor", () => {
+  assert.throws(() => textMessages({ kind: "constructor", name: "x" }), /Pick what to write/);
+  assert.throws(() => textMessages({ kind: "__proto__", name: "x" }), /Pick what to write/);
+});

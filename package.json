@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "wrangler dev --port 5262",
     "icons": "node scripts/icons.mjs",
+    "agent-docs": "node scripts/agent-docs.mjs",
     "test": "node --test test/",
     "check": "node --check src/index.js && node scripts/check-public.mjs",
     "gate": "npm run check && npm test && wrangler deploy --dry-run --outdir dist",
