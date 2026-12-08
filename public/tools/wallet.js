@@ -349,7 +349,7 @@
           sol = String(lam.value);
           rows = [...M.holdings(...accts)].filter(([, h]) => h.raw !== "0").map(([mint, h]) => ({ mint, ...h }));
           const ids = [SOL, ...rows.map((r) => r.mint).filter((x) => x !== SOL)];
-          [m, p] = await Promise.all([metas(ids), Promise.all(M.chunks(ids, 50).map((g) => api(`/api/prices?ids=${g.join(",")}`).catch(() => ({})))).then((x) => Object.assign({}, ...x))]);
+          ({ metas: m, prices: p } = await B.walletPrices(a, ids));
         } catch (e) {
           if (!alive(root)) return;
           failed(out, e.message, () => load(a));

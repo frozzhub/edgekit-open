@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 // public/lib is a browser IIFE; run it in a sandbox and take module.exports.
-const ctx = { module: { exports: {} } };
+const ctx = { module: { exports: {} }, setTimeout };
 vm.runInNewContext(readFileSync(new URL("../public/lib/trade.js", import.meta.url), "utf8"), ctx);
 const M = ctx.module.exports;
 const plain = (v) => JSON.parse(JSON.stringify(v)); // sandbox objects have another realm's prototypes
@@ -86,4 +86,25 @@ test("keepsShownMin: a rebuilt order is signed only if its minimum is at least t
   assert.equal(M.keepsShownMin("1000", "999"), false);
   assert.equal(M.keepsShownMin(null, "1000"), false); // nothing shown: show it first
   assert.equal(M.keepsShownMin("1000", ""), false);
+});
+
+test("inGroups runs two at a time, retries a failed group once, then leaves it out", async () => {
+  let live = 0, peak = 0;
+  const tries = new Map();
+  const fn = async (g) => {
+    live++; peak = Math.max(peak, live);
+    await new Promise((r) => setTimeout(r, 5));
+    live--;
+    const k = g[0], n = (tries.get(k) || 0) + 1;
+    tries.set(k, n);
+    if (k === 3 && n === 1) throw new Error("429"); // fails once, then works
+    if (k === 5) throw new Error("429"); // always fails
+    return g;
+  };
+  const out = await M.inGroups([1, 2, 3, 4, 5, 6], 2, fn, 2, 1);
+  assert.deepEqual(plain(out), [[1, 2], [3, 4]]);
+  assert.equal(peak, 2);
+  assert.equal(tries.get(3), 2);
+  assert.equal(tries.get(5), 2);
+  assert.deepEqual(plain(await M.inGroups([], 50, fn)), []);
 });

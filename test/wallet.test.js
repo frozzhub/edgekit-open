@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseSwap, pnl } from "../src/wallet.js";
+import { parseSwap, pnl, pricedCoins } from "../src/wallet.js";
 
 const W = "4vw54BmAogeRV3vPKWyFet5yf8DTLcREzdSzx4rw9Ud9", SOL = "So11111111111111111111111111111111111111112", M = "5rKwuwACvgLCPR1wxVKdzHieEJWRE8Zr4da9BbqNrJ61";
 const tc = (mint, amt, user = W) => ({ userAccount: user, mint, rawTokenAmount: { tokenAmount: String(amt), decimals: mint === SOL ? 9 : 6 } });
@@ -41,4 +41,18 @@ test("pnl: sold more than bought counts only the matched part; truncates, never 
   const d = pnl([sw("buy", 10, 3), sw("sell", 7, 1)]).coins[0];
   assert.equal(d.realised, "4"); // 7 - floor(10/3)=3
   assert.deepEqual({ ...pnl([]).totals }, { realised: "0", cost: "0", pct: null, wins: 0, closed: 0, winRate: null });
+});
+
+test("pricedCoins keeps fungible coins with a price and drops NFTs, unpriced coins and http icons", () => {
+  const coin = (id, extra = {}) => ({ id, interface: "FungibleToken", content: { metadata: { name: "N" + id, symbol: "S" + id }, links: { image: "https://x/" + id } }, token_info: { decimals: 6, price_info: { price_per_token: 1.5 } }, ...extra });
+  const out = pricedCoins([
+    coin("A"),
+    coin("B", { token_info: { decimals: 6 } }), // no price
+    coin("C", { interface: "V1_NFT" }),
+    coin("D", { content: { metadata: { name: "ND" }, links: { image: "http://x/D" } } }),
+    { interface: "FungibleAsset", id: "E", token_info: { symbol: "SE", decimals: 9, price_info: { price_per_token: 0 } } }, // zero price
+  ]);
+  assert.deepEqual(out.map((c) => c.mint), ["A", "D"]);
+  assert.deepEqual(out[0], { mint: "A", name: "NA", symbol: "SA", icon: "https://x/A", decimals: 6 });
+  assert.equal(out[1].icon, null);
 });

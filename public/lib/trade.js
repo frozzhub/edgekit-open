@@ -61,7 +61,22 @@
   }
   const chunks = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
 
-  const M = { SOL_MINT, TOKEN_PROGRAMS, SOL_RESERVE, pctOf, maxSol, tooMuch, sum, units, exact, minReceived, keepsShownMin, holdings, chunks };
+  // fn over groups of n ids, `at` at a time; a failed group is tried once more after `pause` ms, then left out.
+  // Jupiter refuses at about four calls in one burst, so a wallet with thousands of coins can't fire them all at once.
+  async function inGroups(ids, n, fn, at = 2, pause = 1500) {
+    const groups = chunks(ids, n), out = [];
+    let next = 0;
+    const run = async () => {
+      while (next < groups.length) {
+        const i = next++;
+        try { out[i] = await fn(groups[i]); }
+        catch { await new Promise((r) => setTimeout(r, pause)); try { out[i] = await fn(groups[i]); } catch {} }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(at, groups.length) }, run));
+    return out.filter((x) => x !== undefined);
+  }
+  const M = { SOL_MINT, TOKEN_PROGRAMS, SOL_RESERVE, pctOf, maxSol, tooMuch, sum, units, exact, minReceived, keepsShownMin, holdings, chunks, inGroups };
   if (typeof window !== "undefined") window.TradeMath = M;
   if (typeof module !== "undefined") module.exports = M;
 })();

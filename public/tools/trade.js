@@ -292,6 +292,21 @@
   // Compact box for the coin page (#/coin/<mint>).
   B.swapBox = (el, { mint, side } = {}) => swapBox(el, { mint, side, full: false });
 
+  // A wallet's SOL and coins → { prices, metas }. Jupiter allows about one price call a second without a key, so a wallet
+  // of thousands of airdropped coins can't be priced 50 at a time: past 150 coins, Helius says which have a price first.
+  const groupsOf = (ids, path) => M.inGroups(ids, 50, (g) => api(`${path}?ids=${g.join(",")}`));
+  B.walletPrices = async (owner, all) => {
+    await ready;
+    const named = async (ids) => new Map((await groupsOf(ids, "/api/tokens")).flat().map((c) => [c.mint, c]));
+    const priced = async (ids) => Object.assign({}, ...(await groupsOf(ids, "/api/prices")));
+    if (all.length <= 150) { const [metas, prices] = await Promise.all([named(all), priced(all)]); return { metas, prices }; }
+    const hint = await api(`/api/wallet/priced?address=${owner}`).catch(() => null);
+    if (!hint) { const prices = await priced(all); return { prices, metas: await named(all.filter((m) => prices[m])) }; }
+    const held = new Set(all), ids = [SOL, ...hint.coins.map((c) => c.mint).filter((m) => m !== SOL && held.has(m))];
+    const [prices, sol] = await Promise.all([priced(ids), named([SOL])]);
+    return { prices, metas: new Map([...hint.coins.map((c) => [c.mint, c]), ...sol]) };
+  };
+
   // ---------- portfolio ----------
   const MAX_SELL = 10; // orders are quoted 2.1 s apart and expire in about a minute, so batches stay small
 
@@ -319,11 +334,7 @@
           const b = await balances(owner);
           sol = b.sol;
           rows = [...b.tokens].filter(([, h]) => h.raw !== "0").map(([mint, h]) => ({ mint, ...h }));
-          const groups = M.chunks([SOL, ...rows.map((r) => r.mint).filter((m) => m !== SOL)], 50);
-          [metas, prices] = await Promise.all([
-            Promise.all(groups.map((g) => api(`/api/tokens?ids=${g.join(",")}`).catch(() => []))).then((a) => new Map(a.flat().map((c) => [c.mint, c]))),
-            Promise.all(groups.map((g) => api(`/api/prices?ids=${g.join(",")}`).catch(() => ({})))).then((a) => Object.assign({}, ...a)),
-          ]);
+          ({ metas, prices } = await B.walletPrices(owner, [SOL, ...rows.map((r) => r.mint).filter((m) => m !== SOL)]));
         } catch (e) {
           if (!alive(root)) return;
           box.innerHTML = `<div class="card"><div class="empty">${esc(e.message)} <button class="btn btn-ghost btn-sm" data-retry>Try again</button></div></div>`;

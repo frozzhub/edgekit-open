@@ -1,7 +1,7 @@
 // wallet routes (/api/wallet/*): a wallet's recent swaps from Helius enhanced transactions, with per-coin PnL.
 // The Helius key comes out of SOLANA_RPC_URL here and is never returned, logged or put in an error detail.
 import { HttpError, addr } from "./http.js";
-import { rpcUrl, SOL_MINT } from "./rpc.js";
+import { rpcUrl, rpcCall, SOL_MINT } from "./rpc.js";
 
 export const MAX_SWAPS = 100;
 
@@ -151,7 +151,36 @@ async function fetchSwaps(env, address, max) {
   return out.slice(0, max);
 }
 
+// A wallet's coins that Helius DAS has a market price for, with name and icon. Big wallets are mostly airdropped
+// coins with no price; this lets the page ask Jupiter for a few prices instead of one call per 50 coins.
+export function pricedCoins(items) {
+  return items
+    .filter((a) => (a?.interface === "FungibleToken" || a?.interface === "FungibleAsset") && Number(a.token_info?.price_info?.price_per_token) > 0 && typeof a.id === "string")
+    .map((a) => {
+      const md = a.content?.metadata || {}, img = a.content?.links?.image || "";
+      return { mint: a.id, name: md.name || null, symbol: md.symbol || a.token_info?.symbol || null, icon: /^https:\/\//.test(img) ? img : null, decimals: a.token_info?.decimals ?? null };
+    });
+}
+const MAX_ASSET_PAGES = 5; // shortcut: past 5,000 assets the rest count as unpriced; page further if wallets that big matter
+
 export async function wallet(req, env, url, { limited, json }) {
+  if (url.pathname === "/api/wallet/priced" && req.method === "GET") {
+    const address = addr(url.searchParams.get("address") || "", "wallet address");
+    const cache = caches.default, ck = new Request(`${url.origin}/api/wallet/priced?address=${address}`);
+    const hit = await cache.match(ck);
+    if (hit) return hit;
+    await limited(env, req, "wallet");
+    const coins = [];
+    for (let page = 1; page <= MAX_ASSET_PAGES; page++) {
+      const r = await rpcCall(env, "getAssetsByOwner", { ownerAddress: address, page, limit: 1000, displayOptions: { showFungible: true } });
+      const items = Array.isArray(r?.items) ? r.items : [];
+      coins.push(...pricedCoins(items));
+      if (items.length < 1000) break;
+    }
+    const res = json({ address, coins }, 200, { "cache-control": "public, max-age=60" });
+    await cache.put(ck, res.clone());
+    return res;
+  }
   if (url.pathname === "/api/wallet/swaps" && req.method === "GET") {
     const address = addr(url.searchParams.get("address") || "", "wallet address");
     // n=10 is the watchlist's quick look (one Helius call); the PnL card reads 100.
