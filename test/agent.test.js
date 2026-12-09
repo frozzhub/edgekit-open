@@ -146,3 +146,13 @@ test("portfolio helpers: exact units and per-mint sums, frozen flagged", () => {
   assert.equal(h.get("B").frozen, true);
   assert.equal(h.get("C").frozen, false, "an empty frozen account doesn't make the coin frozen");
 });
+
+test("client: builtTxs finds wallet-only transactions in every reply shape and skips multi-signer ones", async () => {
+  const { builtTxs } = await import("../agent/edgekit.js");
+  assert.deepEqual(builtTxs({ tx: "A" }), { key: "tx", list: ["A"], together: false });
+  assert.deepEqual(builtTxs({ transaction: "A" }), { key: "transaction", list: ["A"], together: false });
+  assert.deepEqual(builtTxs({ txs: ["A", "B"] }), { key: "txs", list: ["A", "B"], together: true });
+  assert.deepEqual(builtTxs({ transactions: ["A"] }), { key: "transactions", list: ["A"], together: false });
+  assert.equal(builtTxs({ transactions: [{ tx: "A", sign: ["mint"] }] }), null);
+  assert.equal(builtTxs({ txs: [] }), null);
+});

@@ -9,7 +9,7 @@
 // One Action per tool in the live catalog. Transaction tools build, sign with agent.wallet (the agent's own key, which
 // never leaves it) and send through edgekit's send_transaction; they return the signature. Read tools return the result.
 import { VersionedTransaction } from "@solana/web3.js";
-import { Edgekit } from "../edgekit.js";
+import { Edgekit, builtTxs } from "../edgekit.js";
 import { schemaToZod } from "./schema-to-zod.js";
 
 const b64ToBytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
@@ -22,7 +22,7 @@ const walletSigner = (wallet) => async (b64) => {
   return bytesToB64((await wallet.signTransaction(tx)).serialize());
 };
 
-// Build, then sign and send. Single `transaction` or `transactions[]` (wallet-only signing). Anything needing extra keys
+// Build, then sign and send. Wallet-only results in any shape (builtTxs in ../edgekit.js) (wallet-only signing). Anything needing extra keys
 // (e.g. a new mint keypair in launch tools) is returned unsigned: those need a custom flow.
 async function run(ek, tool, args, sign) {
   const r = await ek.call(tool.name, args);
@@ -30,12 +30,8 @@ async function run(ek, tool, args, sign) {
   if (tool.name === "swap_build" && typeof r.transaction === "string") {
     return ek.call("swap_execute", { signedTransaction: await sign(r.transaction), requestId: r.requestId, wallet: args.taker });
   }
-  if (typeof r.transaction === "string") return { ...r, transaction: undefined, sent: await ek.signAndSend(r.transaction, sign) };
-  if (Array.isArray(r.transactions) && r.transactions.every((t) => typeof t === "string")) {
-    const sent = [];
-    for (const t of r.transactions) sent.push(await ek.signAndSend(t, sign));
-    return { ...r, transactions: undefined, sent };
-  }
+  const b = builtTxs(r);
+  if (b) { const sent = await ek.sendMany(b.list, sign, b); return { ...r, [b.key]: undefined, sent: b.list.length === 1 ? sent[0] : sent }; }
   return { ...r, note: "Not sent: this tool needs extra signers or manual steps. Follow the tool's `next` guidance yourself." };
 }
 

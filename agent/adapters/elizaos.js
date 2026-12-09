@@ -8,7 +8,7 @@
 // base58 or base64. It is read per call, used to sign, and never logged or returned. Without it, read tools still work
 // and transaction tools return an error. Transaction tools build, sign and send through edgekit's send_transaction.
 import { Keypair, VersionedTransaction } from "@solana/web3.js";
-import { Edgekit } from "../edgekit.js";
+import { Edgekit, builtTxs } from "../edgekit.js";
 
 const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 function b58decode(s) {
@@ -34,7 +34,7 @@ const signer = (keypair) => async (b64) => {
   return btoa(s);
 };
 
-// Build, then sign and send. Single `transaction` or `transactions[]`; tools that need extra signers are returned unsigned.
+// Build, then sign and send. Wallet-only results in any shape (builtTxs in ../edgekit.js); tools that need extra signers are returned unsigned.
 async function run(ek, tool, args, runtime) {
   const r = await ek.call(tool.name, args);
   if (tool.kind !== "transaction" || tool.name === "send_transaction" || tool.name === "swap_execute") return r;
@@ -42,12 +42,8 @@ async function run(ek, tool, args, runtime) {
   if (tool.name === "swap_build" && typeof r.transaction === "string") {
     return ek.call("swap_execute", { signedTransaction: await sign(r.transaction), requestId: r.requestId, wallet: args.taker });
   }
-  if (typeof r.transaction === "string") return { ...r, transaction: undefined, sent: await ek.signAndSend(r.transaction, sign) };
-  if (Array.isArray(r.transactions) && r.transactions.every((t) => typeof t === "string")) {
-    const sent = [];
-    for (const t of r.transactions) sent.push(await ek.signAndSend(t, sign));
-    return { ...r, transactions: undefined, sent };
-  }
+  const b = builtTxs(r);
+  if (b) { const sent = await ek.sendMany(b.list, sign, b); return { ...r, [b.key]: undefined, sent: b.list.length === 1 ? sent[0] : sent }; }
   return { ...r, note: "Not sent: this tool needs extra signers or manual steps. Follow the tool's `next` guidance yourself." };
 }
 

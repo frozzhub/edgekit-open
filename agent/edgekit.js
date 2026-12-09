@@ -56,6 +56,17 @@ export class Edgekit {
     }
   }
 
+  // Sign and send every transaction a wallet-only build returned (see builtTxs). `together` (multisend, burn, close:
+  // one shared blockhash) sends them all first, then confirms; otherwise each is confirmed before the next is sent.
+  async sendMany(list, sign, { together = false, timeoutMs = 90_000 } = {}) {
+    if (!together) { const out = []; for (const t of list) out.push(await this.signAndSend(t, sign, { timeoutMs })); return out; }
+    const sigs = [];
+    for (const t of list) sigs.push((await this.call("send_transaction", { signedTransaction: await sign(t) })).signature);
+    const out = [];
+    for (const s of sigs) out.push(await this.confirm(s, timeoutMs));
+    return out;
+  }
+
   // Build, sign and execute a Jupiter swap in one go. amount is raw (lamports for SOL).
   async swap({ inputMint, outputMint, amount, taker, slippageBps }, sign) {
     const o = await this.call("swap_build", { inputMint, outputMint, amount: String(amount), taker, ...(slippageBps != null ? { slippageBps } : {}) });
@@ -76,4 +87,16 @@ export function keypairSigner(web3, keypair, extra = []) {
     let s = ""; for (const b of tx.serialize()) s += String.fromCharCode(b);
     return btoa(s);
   };
+}
+
+// The unsigned transactions a wallet-only build returned, whatever the tool calls them: `transaction` / `tx` (one),
+// `transactions` (claims: send in order) or `txs` (multisend, burn, close: one blockhash, send together).
+// Entries that name extra signers ({ tx, sign: [...] }, as launch tools return) are not wallet-only: null.
+export function builtTxs(r) {
+  for (const key of ["transaction", "tx"]) if (typeof r?.[key] === "string") return { key, list: [r[key]], together: false };
+  for (const key of ["transactions", "txs"]) {
+    const v = r?.[key];
+    if (Array.isArray(v) && v.length && v.every((t) => typeof t === "string")) return { key, list: v, together: key === "txs" };
+  }
+  return null;
 }

@@ -505,7 +505,7 @@ export async function dbc(req, env, url, { body, limited, refuseBlocked, json })
     }
     return json({
       transactions: txs, problem,
-      summary: { ...summary, costLamports: sim.cost },
+      summary: { ...summary, costLamports: sim.cost, ...(txs.length > 1 ? { costCovers: "step 1 only: dbc_launch_check (the check before step 2) gives step 2's cost" } : {}) },
     });
   }
 
@@ -517,7 +517,9 @@ export async function dbc(req, env, url, { body, limited, refuseBlocked, json })
     const wallet = addr(b.wallet, "wallet"), mint = addr(b.mint, "coin address"), config = addr(b.config, "config address");
     if (typeof b.transaction !== "string" || b.transaction.length > 2000) throw bad("That isn't a transaction.");
     try { checkTx(b.transaction, wallet, { kind: "create", config, mint, signers: [mint] }); } catch { throw bad("That isn't a transaction this page made for your wallet."); }
-    return json({ problem: (await simulate(env, b.transaction, wallet)).problem });
+    // The build's figure only prices step 1, so the real cost of step 2 (pool, dev buy, accounts) comes from here.
+    const sim = await simulate(env, b.transaction, wallet);
+    return json({ problem: sim.problem, costLamports: sim.cost });
   }
 
   // Trading fees owed to this wallet as a pool's creator or as its config's partner (fee claimer).

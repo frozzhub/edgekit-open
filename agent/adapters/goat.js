@@ -16,27 +16,28 @@
 // Without `sign`, plain transaction tools fall back to wallet.sendRawTransaction (same key, sent via your RPC);
 // swap_build needs `sign` because swap_execute wants the signed transaction.
 import { PluginBase, createTool } from "@goat-sdk/core";
-import { Edgekit } from "../edgekit.js";
+import { Edgekit, builtTxs } from "../edgekit.js";
 import { schemaToZod } from "./schema-to-zod.js";
 
-// Build, then sign and send. Single `transaction` or `transactions[]`; tools that need extra signers are returned unsigned.
+// Build, then sign and send. Wallet-only results in any shape (builtTxs in ../edgekit.js); tools that need extra signers are returned unsigned.
 async function run(ek, tool, args, wallet, sign) {
   const r = await ek.call(tool.name, args);
   if (tool.kind !== "transaction" || tool.name === "send_transaction" || tool.name === "swap_execute") return r;
   const send = async (b64) => {
     if (sign) return ek.signAndSend(b64, sign);
     if (typeof wallet.sendRawTransaction !== "function") throw new Error("Pass { sign } to edgekit(): this wallet client can't sign on its own.");
-    return { signature: (await wallet.sendRawTransaction(b64)).hash, status: "confirmed" };
+    return ek.confirm((await wallet.sendRawTransaction(b64)).hash); // wait until it really landed
   };
   if (tool.name === "swap_build" && typeof r.transaction === "string") {
     if (!sign) throw new Error("swap_build needs { sign } (swap_execute takes the signed transaction).");
     return ek.call("swap_execute", { signedTransaction: await sign(r.transaction), requestId: r.requestId, wallet: args.taker });
   }
-  if (typeof r.transaction === "string") return { ...r, transaction: undefined, sent: await send(r.transaction) };
-  if (Array.isArray(r.transactions) && r.transactions.every((t) => typeof t === "string")) {
-    const sent = [];
-    for (const t of r.transactions) sent.push(await send(t));
-    return { ...r, transactions: undefined, sent };
+  const b = builtTxs(r);
+  if (b) {
+    let sent;
+    if (sign) sent = await ek.sendMany(b.list, sign, b);
+    else { sent = []; for (const t of b.list) sent.push(await send(t)); }
+    return { ...r, [b.key]: undefined, sent: b.list.length === 1 ? sent[0] : sent };
   }
   return { ...r, note: "Not sent: this tool needs extra signers or manual steps. Follow the tool's `next` guidance yourself." };
 }

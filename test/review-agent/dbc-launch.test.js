@@ -13,3 +13,8 @@ const d = TOOLS.get("dbc_launch_build"), t = `${d.description} ${d.next}`;
 test("M5 dbc_launch_build tells the agent to check costLamports before signing", () => assert.match(t, /costLamports/));
 test("M5 dbc_launch_build warns about a config's pool creation fee", () => assert.match(t, /creation fee|poolCreationFee/i));
 test("L1 dbc_launch_build says how to finish after the config landed but the coin didn't", () => assert.match(d.next, /mode (")?config(")?.*(config|configKey)|existing config/i));
+
+test("two-step DBC: the agent is told the build's cost covers step 1 only and dbc_launch_check gives step 2's", () => {
+  assert.match(t, /covers step 1 only/);
+  assert.match(TOOLS.get("dbc_launch_check").description, /costLamports/);
+});

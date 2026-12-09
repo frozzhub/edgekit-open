@@ -94,7 +94,7 @@
     const feePct = !buy || fee === 0n ? 0n : sm.devBuyFeeInQuote ? (fee * 10_000n) / BigInt(sm.devBuyAmount) : (fee * 10_000n) / (fee + BigInt(sm.tokens));
     const high = feePct > 500n;
     return `<div class="ln-review">
-      ${refused ? `<div class="notice err">${icon("circle-alert")}<div>${esc(refused)} Nothing was signed.</div></div>` : costBlock(q.mint === SOL.mint && !two ? "Leaves your wallet (test run)" : "SOL for the launch (test run)", sm.costLamports)}
+      ${refused ? `<div class="notice err">${icon("circle-alert")}<div>${esc(refused)} Nothing was signed.</div></div>` : costBlock(q.mint === SOL.mint && !two ? "Leaves your wallet (test run)" : (two ? "SOL for step 1 (test run)" : "SOL for the launch (test run)"), sm.costLamports)}
       <div class="kv"><span>Coin</span><span>${esc(sm.name)} <span class="mono">${esc(sm.symbol)}</span></span></div>
       <div class="kv"><span>${sm.mode === "own" ? "Your config" : "Config"}</span>${B.copyBtn(sm.config)}</div>
       ${q.mint !== SOL.mint && q.mint !== USDC.mint ? `<div class="kv"><span>Pair address</span>${B.copyBtn(q.mint)}</div><div class="note">Check this is the token you meant: any token can copy a name and icon.</div>` : ""}
