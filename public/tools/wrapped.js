@@ -100,21 +100,22 @@
         const trade = (label, c) => `<div class="kv"><span>${label}</span><span>${c ? `${esc(nameOf(m, c.mint))} <span class="num ${tone(c.realised)}">${signed(c.realised)} SOL</span> ${fmt.pct(c.pct)}` : `<span class="muted">Unknown</span>`}</span></div>`;
         const coin = (c) => `<div class="row" data-mint="${esc(c.mint)}">${avatar(m.get(c.mint))}<div class="row-main"><div class="row-name">${esc(nameOf(m, c.mint))}</div><div class="row-sub num">${c.buys} buy${c.buys === 1 ? "" : "s"} · ${c.sells} sell${c.sells === 1 ? "" : "s"} · in ${fmt.sol(c.solIn)} · out ${fmt.sol(c.solOut)} SOL</div></div><div class="row-r"><span class="num">${c.trades}</span></div></div>`;
         out.innerHTML = `
-          <div class="card"><div class="card-h"><h2>Your year</h2><span class="muted num">${esc(day(d.from))} – ${esc(day(d.to))}</span></div>
+          <div class="card"><div class="card-h"><h2>The year</h2><span class="muted num">${esc(day(d.from))} – ${esc(day(d.to))}</span></div>
             <div class="big">${n(d.txs)} <span class="wr-unit">transactions</span></div>
             <div class="stats" style="margin:14px 0 0"><div><span class="label">Active days</span><span class="num">${n(d.activeDays)}</span></div><div><span class="label">Busiest month</span><span class="num">${d.busiest ? esc(month(d.busiest.month, true)) : "Unknown"}</span></div><div><span class="label">Swaps</span><span class="num">${n(d.swaps)}</span></div><div><span class="label">Fees paid</span><span class="num">${fmt.sol(d.fees)} SOL</span></div></div>
             <div class="wr-bars" aria-label="Transactions per month">${d.months.map((x) => `<div class="${d.busiest?.month === x.month ? "on" : ""}" style="height:${Math.round((100 * x.txs) / max)}%" title="${esc(month(x.month, true))}: ${x.txs}"></div>`).join("")}</div>
             <div class="wr-mo">${d.months.map((x) => `<span>${esc(month(x.month).slice(0, 1))}</span>`).join("")}</div>
             <details class="ut-more" style="margin-top:10px"><summary>${icon("chevron-right")}What this covers</summary><p class="note">${esc(note)}</p></details></div>
           <div class="card wr-sec"><div class="card-h"><h2>Trades</h2><span class="muted num">${d.solSwaps} SOL swaps</span></div>
-            ${trade("Best trade", d.best)}${trade("Worst trade", d.worst)}
-            <div class="kv"><span>Realised PnL</span><span class="num ${tone(d.totals.realised)}">${d.totals.closed ? `${signed(d.totals.realised)} SOL` : "Unknown"}</span></div>
-            <div class="kv"><span>Win rate</span><span class="num">${d.totals.winRate == null ? "Unknown" : d.totals.winRate + "%"}</span></div></div>
+            ${d.totals.closed ? `${trade("Best trade", d.best)}${trade("Worst trade", d.worst)}
+            <div class="kv"><span>Realised PnL</span><span class="num ${tone(d.totals.realised)}">${signed(d.totals.realised)} SOL</span></div>
+            <div class="kv"><span>Win rate</span><span class="num">${d.totals.winRate == null ? "Unknown" : d.totals.winRate + "%"}</span></div>`
+              : `<p class="note" style="margin:0">No coin bought and sold for SOL inside this window, so there's no best trade or PnL to show.</p>`}</div>
           ${d.top.length ? `<div class="card wr-sec"><div class="card-h"><h2>Most traded</h2><span class="muted num">${d.coinsTraded} coins</span></div><div class="rows">${d.top.map(coin).join("")}</div></div>` : ""}
           ${d.spam.coins ? `<div class="card wr-sec"><div class="card-h"><h2>Spam you never touched</h2><span class="muted num">${n(d.spam.coins)}</span></div>
             <p class="note">${n(d.spam.transfers)} transfers of ${n(d.spam.coins)} coins sent by others that this wallet never moved. Don't open links in their names.</p><div class="rows">${d.spam.list.map((s) => `<div class="row ut-row-x"><div class="row-main"><div class="row-name">${B.copyBtn(s.mint)}</div></div><div class="row-r"><span class="num muted">${s.n}×</span></div></div>`).join("")}</div></div>` : ""}
           <div class="card wr-card wr-sec"><div class="card-h"><h2>Share card</h2></div><canvas data-cv aria-label="Solana Wrapped share card"></canvas>
-            <div class="wr-acts"><button class="btn" data-dl>${icon("download")}Download PNG</button>${B.copyBtn(d.address)}</div></div>`;
+            <div class="wr-acts"><button class="btn btn-ghost" data-dl>${icon("download")}Download PNG</button>${B.copyBtn(d.address)}</div></div>`;
         const cv = $("[data-cv]", out);
         (document.fonts?.ready || Promise.resolve()).then(() => { if (alive(root)) drawCard(cv, d, m); });
         $("[data-dl]", out).onclick = () => download(cv, `wrapped-${d.address.slice(0, 6)}.png`);

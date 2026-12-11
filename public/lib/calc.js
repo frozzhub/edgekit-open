@@ -29,7 +29,7 @@
   // ---------- trader maths ----------
   // Same-unit entry/exit (price or mcap). fee and slip are percents paid on each side.
   function position({ entry, exit, size, fee = 0, slip = 0 }) {
-    if (!(entry > 0) || !(exit >= 0) || !(size > 0) || fee < 0 || slip < 0 || fee + slip >= 100) return null;
+    if (!(entry > 0) || exit == null || exit === "" || !(exit >= 0) || !(size > 0) || fee < 0 || slip < 0 || fee + slip >= 100) return null;
     const keep = 1 - (fee + slip) / 100;
     const value = size * keep * (exit / entry) * keep;
     return { value, pnl: value - size, pct: (value / size - 1) * 100, multiple: value / size, breakEven: entry / (keep * keep) };
@@ -77,13 +77,15 @@
   function launch(devBuy, P = PUMP) {
     if (typeof devBuy !== "bigint" || devBuy < 0n) return null;
     const quote = (devBuy * 1000n) / 1010n, cap = quote + (quote * 10n) / 1000n;
-    const input = quote > 0n ? ((quote - 1n) * 10000n) / (P.protocolBps + P.creatorBps + 10000n) : 0n;
+    let input = quote > 0n ? ((quote - 1n) * 10000n) / (P.protocolBps + P.creatorBps + 10000n) : 0n;
     let tokens = (input * P.virtualToken) / (P.virtualSol + input);
     const full = tokens >= P.realToken;
-    if (full) tokens = P.realToken;
+    // The curve sells only realToken: past that, the SOL in is what buying it all costs, not what was typed.
+    let spend = cap, fee = quote - input;
+    if (full) { tokens = P.realToken; input = (P.realToken * P.virtualSol + P.virtualToken - P.realToken - 1n) / (P.virtualToken - P.realToken); fee = (input * (P.protocolBps + P.creatorBps) + 9999n) / 10000n; spend = input + fee; }
     const vSol = P.virtualSol + input, vTok = P.virtualToken - tokens;
     return {
-      quote, cap, input, fee: quote - input, tokens, full,
+      quote, cap, spend, input, fee, tokens, full,
       shareBp: Number((tokens * 10000n) / P.supply), // hundredths of a percent of supply
       mcapLamports: (vSol * P.supply) / vTok, // bondingCurveMarketCap (src/bondingCurve.ts:766-779)
       startMcapLamports: (P.virtualSol * P.supply) / P.virtualToken,

@@ -9,9 +9,9 @@
     .ag-urls .kv{gap:12px;min-width:0}
     .ag-urls .addr{min-width:0;max-width:100%;overflow:hidden;white-space:nowrap}
     .ag-urls .addr svg{flex:none}
-    [data-tabs]{overflow-x:auto;max-width:100%;scrollbar-width:none}
+    [data-tabs]{flex-wrap:wrap;max-width:100%}
     [data-tabs] button{white-space:nowrap;flex:none}
-    @media (max-width:560px){.ag-urls .kv{flex-direction:column;align-items:flex-start;gap:4px}}
+    @media (max-width:560px){.ag-urls .kv{flex-direction:column;align-items:flex-start;gap:4px}[data-tabs]{display:flex}[data-tabs] button{flex:1 1 auto}}
     .ag-code{position:relative;margin-top:12px}
     .ag-code pre{margin:0;padding:12px 14px;padding-right:44px;border-radius:8px;background:var(--bg);box-shadow:0 0 0 1px var(--line);font:12.5px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--soft)}
     .ag-code .icon-btn{position:absolute;top:6px;right:6px}

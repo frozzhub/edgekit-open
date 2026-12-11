@@ -30,7 +30,7 @@
   function form(el, { value, button, id }) {
     el.innerHTML = `<div class="card"><div class="input-row"><input class="input mono" data-a placeholder="Wallet address" aria-label="Wallet address" autocomplete="off" spellcheck="false" value="${esc(value)}"><button class="btn" data-go>${icon("shield-check")}${esc(button)}</button></div></div><div data-out class="ut-col" style="margin-top:14px"></div>`;
     const inp = $("[data-a]", el);
-    const go = () => { const a = inp.value.trim(); if (!ADDR.test(a)) return toast("That isn't a valid wallet address.", "err"); location.hash = `#/${id}/${a}`; };
+    const go = () => { const a = inp.value.trim(); if (!ADDR.test(a)) return toast("That isn't a valid wallet address.", "err"); goTo(`#/${id}/${a}`); };
     $("[data-go]", el).onclick = go; inp.onkeydown = (e) => { if (e.key === "Enter") go(); };
     return $("[data-out]", el);
   }
@@ -41,6 +41,8 @@
     catch (e) { if (alive(root)) { out.innerHTML = `<div class="notice err">${icon("circle-alert")}<div>${esc(e.message)} <button class="btn btn-ghost btn-sm" data-retry>Try again</button></div></div>`; $("[data-retry]", out).onclick = () => load(root, out, path, wait, paint); } return; }
     if (alive(root)) paint(d);
   }
+  // Same address again: the hash doesn't change, so re-render to run it again.
+  const goTo = (h) => (location.hash === h ? B.render() : (location.hash = h));
   const start = (arg) => (ADDR.test(arg || "") ? arg : window.wallet?.address || "");
 
   // First 4 and last 4 match by definition; mark the middle characters that differ from the other address.
@@ -52,7 +54,7 @@
   B.tool({
     id: "address-poisoning", group: "Wallets", title: "Address poisoning", desc: "Find look-alike addresses planted in a wallet's history", icon: "fingerprint", order: 70,
     render(root, arg) {
-      const el = page(root, "Address poisoning", "Scammers make addresses that start and end like ones you've sent to, then send you dust so they show up in your history. This finds them.");
+      const el = page(root, "Address poisoning", "Scammers make addresses that start and end like ones you've traded with, then send you dust so they show up in your history. This finds them.");
       const out = form(el, { value: start(arg), button: "Check wallet", id: "address-poisoning" });
       const rule = (kind) => `<div class="notice ${kind}">${icon(kind === "info" ? "info" : "circle-alert")}<div>Never copy an address from your history. Copy it from the person or app you're paying, and check every character, not just the start and end.</div></div>`;
       if (!ADDR.test(arg || "")) { out.innerHTML = rule("info"); return; }
@@ -62,7 +64,7 @@
         const pairs = d.lookalikes.map((p) => {
           const what = [p.zero && `${p.zero} zero-value`, p.dust && `${p.dust} dust`].filter(Boolean).join(", ");
           return `<div class="ws-pair">
-            <div class="ws-addr"><span class="label">You sent to</span><div class="mono">${esc(p.real)}</div></div>
+            <div class="ws-addr"><span class="label">${p.paidYou ? "Paid you" : "You sent to"}</span><div class="mono">${esc(p.real)}</div></div>
             <div class="ws-addr"><span class="label down">Look-alike</span><div class="mono">${marked(p.fake, p.real)}</div></div>
             <div class="ws-meta">${s(p.count, "transfer")} with the look-alike${what ? ` (${what})` : ""}, last ${day(p.last)}.${p.alsoSent ? ` <span class="down">You also sent value to this one. Check it's really yours.</span>` : ""}</div></div>`;
         }).join("");

@@ -41,7 +41,7 @@ async function api(req, env, ctx, url) {
   if (method !== "GET") sameOrigin(req, url);
 
   if (path === "/api/config" && method === "GET") {
-    return json({ name: env.SITE_NAME || "edgekit", feeOn: !!env.JUP_REFERRAL_ACCOUNT, feeBps: S.feeBps(env), plannedFeeBps: Number(env.SWAP_FEE_BPS) || 100, blocked: blocked(env, req), country: req.cf?.country || null });
+    return json({ name: env.SITE_NAME || "edgekit", feeOn: !!env.JUP_REFERRAL_ACCOUNT, feeBps: S.feeBps(env), plannedFeeBps: Number(env.SWAP_FEE_BPS) || 100, blocked: blocked(env, req), otc: !!env.PAYDAY_API_KEY, country: req.cf?.country || null });
   }
   let m;
   if ((m = path.match(/^\/api\/feed\/(trending|traded|volume|new|live)$/)) && method === "GET") return cached(req, ctx, 30, () => F.feed(env, m[1]));
@@ -140,6 +140,13 @@ async function api(req, env, ctx, url) {
   throw new HttpError(404, "Not found.");
 }
 
+// The app page with this site's own address in the share-card tags (X and Telegram need absolute image links).
+async function homePage(env, req, url) {
+  const res = await env.ASSETS.fetch(req);
+  if (!res.ok || !(res.headers.get("content-type") || "").includes("text/html")) return res;
+  return new Response((await res.text()).replaceAll("__ORIGIN__", url.origin), res);
+}
+
 // The whole Worker. The agent API (src/agent) runs tools by calling this again with an in-process request.
 export async function handle(req, env, ctx) {
     const url = new URL(req.url);
@@ -149,6 +156,7 @@ export async function handle(req, env, ctx) {
       if (url.pathname.startsWith("/m/")) return await launch(req, env, url, { body, limited, refuseBlocked, json });
       if (url.pathname.startsWith("/api/")) return await api(req, env, ctx, url);
       if (/^\/[sp]\//.test(url.pathname)) return await serveSite(env, url);
+      if (url.pathname === "/") return await homePage(env, req, url);
       return env.ASSETS.fetch(req);
     } catch (e) {
       if (e instanceof HttpError) { if (e.detail) console.error(e.detail); return json({ error: e.message }, e.status); }

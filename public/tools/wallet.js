@@ -18,11 +18,14 @@
     .wl-swaps div span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .wl-x{flex:none}
     .wl-sec{margin-top:14px}.wl-sec:empty{display:none}
+    .wl-sec .row-sub{white-space:normal;overflow:visible}
   </style>`);
 
   const failed = (out, msg, retry) => { out.innerHTML = `<div class="notice err">${icon("circle-alert")}<div>${esc(msg)} <button class="btn btn-ghost btn-sm" data-retry>Try again</button></div></div>`; $("[data-retry]", out).onclick = retry; };
   const kv = (l, r, cls = "num") => `<div class="kv"><span>${l}</span><span class="${cls}">${r}</span></div>`;
   const signed = (lamports) => { const s = fmt.sol(lamports); return s === "–" ? s : (BigInt(lamports) > 0n ? "+" : "") + s; };
+  // Same rounding as fmt.pct, so the PNG matches the page.
+  const pctTxt = (p) => (p == null || !isFinite(p) ? "–" : `${p >= 0 ? "+" : ""}${Math.abs(p) >= 100 ? Math.round(p) : p.toFixed(1)}%`);
   const tone = (lamports) => (BigInt(lamports) > 0n ? "up" : BigInt(lamports) < 0n ? "down" : "");
   const day = (t) => (t ? new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
   const period = (d) => (d.from ? (day(d.from) === day(d.to) ? day(d.to) : `${day(d.from)} – ${day(d.to)}`) : "");
@@ -63,7 +66,7 @@
     x.fillStyle = "#808080"; F(500, 26); x.fillText("Realised PnL", 72, 210);
     x.fillStyle = up ? "#62c073" : "#ff6166"; F(700, 112); x.fillText(`${signed(t.realised)} SOL`, 66, 330);
     x.fillStyle = "#ededed"; F(600, 40);
-    const stats = [[t.pct == null ? "–" : `${t.pct >= 0 ? "+" : ""}${t.pct}%`, "Return"], [t.winRate == null ? "–" : `${t.winRate}%`, "Win rate"], [String(t.closed), "Coins closed"]];
+    const stats = [[pctTxt(t.pct), "Return"], [t.winRate == null ? "–" : `${t.winRate}%`, "Win rate"], [String(t.closed), "Coins closed"]];
     stats.forEach(([v, l], i) => { x.fillStyle = "#ededed"; F(600, 40); x.fillText(v, 72 + i * 250, 420); x.fillStyle = "#808080"; F(500, 22); x.fillText(l, 72 + i * 250, 454); });
     const top = d.coins.filter((c) => c.realised != null).slice(0, 3);
     x.fillStyle = "#808080"; F(500, 22); x.fillText(top.length ? "Top coins" : "", 72, 530);
@@ -94,10 +97,10 @@
     if (img) x.drawImage(img, 72, 72, 80, 80);
     x.restore();
     x.textBaseline = "alphabetic"; x.fillStyle = "#ededed"; F(700, 44); x.fillText(name.slice(0, 18), 176, 110);
-    x.fillStyle = "#6e6e6e"; F(500, 22, true); x.fillText(fmt.short(c.mint), 176, 144);
+    if (name !== fmt.short(c.mint)) { x.fillStyle = "#6e6e6e"; F(500, 22, true); x.fillText(fmt.short(c.mint), 176, 144); }
     // Headline: return %, then SOL.
     x.fillStyle = hue; F(700, c.pct == null ? 120 : 168);
-    x.fillText(c.pct == null ? `${signed(c.realised)} SOL` : `${c.pct >= 0 ? "+" : ""}${c.pct}%`, 64, 400);
+    x.fillText(c.pct == null ? `${signed(c.realised)} SOL` : pctTxt(c.pct), 64, 400);
     if (c.pct != null) { x.fillStyle = "#ededed"; F(600, 46, true); x.fillText(`${signed(c.realised)} SOL`, 72, 480); }
     x.fillStyle = "#595959"; F(600, 26); x.fillText("edgekit", 72, 606);
     F(500, 22, true); x.fillText(fmt.short(d.address), 190, 606);
@@ -152,7 +155,7 @@
         const covers = `<details class="ut-more" style="margin-top:10px"><summary>${icon("chevron-right")}What this covers</summary><p class="note">${esc(scope)}</p></details>`;
         if (!d.coins.length) { out.innerHTML = `<div class="card"><div class="empty">No SOL swaps found in this wallet's last ${d.scanned} swap transactions. Wallets that trade with SOL show their coins here.</div>${covers}</div>`; return; }
         const row = (c) => `<div class="row" data-mint="${esc(c.mint)}">${avatar(m.get(c.mint))}<div class="row-main"><div class="row-name">${esc(nameOf(m, c.mint))}</div>
-            <div class="row-sub num">${c.buys} buy${c.buys === 1 ? "" : "s"} · ${c.sells} sell${c.sells === 1 ? "" : "s"} · in ${fmt.sol(c.solIn)} · out ${fmt.sol(c.solOut)}${c.held ? " · still held" : ""}</div></div>
+            <div class="row-sub num">${c.buys} buy${c.buys === 1 ? "" : "s"} · ${c.sells} sell${c.sells === 1 ? "" : "s"} · in ${fmt.sol(c.solIn)} · out ${fmt.sol(c.solOut)}${c.held ? " · still held" : ""}${c.unmatched && c.realised != null ? " · some bought earlier, not counted" : ""}</div></div>
             <div class="row-r">${c.realised == null ? `<span class="muted">${c.unmatched ? "Bought earlier" : "Not sold yet"}</span>` : `<span class="num ${tone(c.realised)}">${signed(c.realised)} SOL</span>${fmt.pct(c.pct)}`}</div>${c.realised == null ? "" : `<button class="btn btn-ghost btn-sm wl-x" data-card="${esc(c.mint)}" aria-label="Create PnL card for ${esc(nameOf(m, c.mint))}">${icon("receipt")}<span class="row-hide-sm">Card</span></button>`}</div>`;
         // Coins with a realised PnL first; the rest (not sold, or bought before the window) fold away under them.
         const sold = d.coins.filter((c) => c.realised != null), open = d.coins.filter((c) => c.realised == null);
@@ -211,15 +214,20 @@
         list.innerHTML = `<div class="card" style="padding:6px 8px">${w.map((x) => {
           const s = seen.get(x.address);
           const lines = !s ? `<div class="dim">Loading swaps…</div>` : s.error ? `<div class="dim">${esc(s.error)}</div>` : !s.d.swaps.length ? `<div class="dim">No SOL swaps in its last 10 swap transactions.</div>`
-            : s.d.swaps.slice(0, 3).map((sw) => `<div><span><span class="${sw.side === "buy" ? "up" : "down"}">${sw.side === "buy" ? "Bought" : "Sold"}</span> ${esc(nameOf(s.m, sw.mint))}</span><span class="num">${fmt.sol(sw.lamports)} SOL · ${fmt.ago(sw.time ? new Date(sw.time * 1000).toISOString() : null)}</span></div>`).join("");
+            : s.d.swaps.slice(0, 3).map((sw) => `<div><span><span class="${sw.side === "buy" ? "up" : "down"}">${sw.side === "buy" ? "Bought" : "Sold"}</span> ${esc(nameOf(s.m, sw.mint))}</span><span class="num">${fmt.sol(sw.lamports)} SOL${sw.time ? ` · ${fmt.ago(new Date(sw.time * 1000).toISOString())} ago` : ""}</span></div>`).join("");
           return `<div class="wl-item"><div class="wl-top"><div class="row-main"><div class="row-name">${esc(x.label || fmt.short(x.address))}</div><div class="row-sub">${B.copyBtn(x.address)} · <a class="muted" href="#/pnl-card/${esc(x.address)}">PnL</a> · <a class="muted" href="#/wallet-lookup/${esc(x.address)}">Coins</a></div></div>
             <span class="num" style="flex:none">${bal.has(x.address) ? fmt.sol(bal.get(x.address)) + " SOL" : "–"}</span><button class="icon-btn wl-x" data-rm="${esc(x.address)}" aria-label="Remove ${esc(x.label || x.address)}">${icon("x")}</button></div>
             <div class="wl-swaps muted">${lines}</div></div>`;
         }).join("")}</div>`;
         list.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => { store.set(WL, store.get(WL, []).filter((x) => x.address !== b.dataset.rm)); seen.delete(b.dataset.rm); refresh(); }));
       }
-      let last = new Map();
+      let last = new Map(), running = false;
       async function refresh() {
+        if (running) return paint(last); // a slow round is still going; it repaints as it goes
+        running = true;
+        try { await round(); } finally { running = false; }
+      }
+      async function round() {
         const w = store.get(WL, []);
         paint(last);
         if (!w.length) return;
@@ -282,14 +290,14 @@
       el.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { s.dir = b.dataset.d; el.querySelectorAll("[data-d]").forEach((x) => x.classList.toggle("on", x === b)); }));
       let seq = 0;
       const lookCoin = async () => {
-        const m = $("#alMint", el).value.trim(), my = ++seq; s.coin = null;
+        const m = $("#alMint", el).value.trim(), my = ++seq; s.coin = null; $("[data-add]", el).disabled = true;
         if (!m) return (coinEl.textContent = "");
         if (!ADDR.test(m)) return (coinEl.textContent = "That isn't a valid coin address.");
         coinEl.textContent = "Looking up…";
-        try { const c = await api(`/api/coin/${m}`); if (my !== seq || !alive(root)) return; s.coin = c; coinEl.innerHTML = `${esc(c.name || "")} ${esc(c.symbol || "")} · now ${c.price != null ? fmt.price(c.price) : "no price yet"}`; }
+        try { const c = await api(`/api/coin/${m}`); if (my !== seq || !alive(root)) return; s.coin = c; $("[data-add]", el).disabled = false; coinEl.innerHTML = `${esc(c.name || "")} ${esc(c.symbol || "")} · now ${c.price != null ? fmt.price(c.price) : "no price yet"}`; }
         catch (e) { if (my === seq && alive(root)) coinEl.textContent = e.message; }
       };
-      $("#alMint", el).oninput = lookCoin; if (arg) lookCoin();
+      $("#alMint", el).oninput = lookCoin; lookCoin();
       $("[data-add]", el).onclick = () => {
         const target = Number($("#alUsd", el).value.trim().replace(/,/g, ""));
         if (!s.coin) return toast("Paste a coin address first and wait for its name to show.", "err");
@@ -333,7 +341,7 @@
       const el = page(root, "Wallet lookup", "See what any wallet holds and what it's worth. Read-only.");
       el.innerHTML = `<div data-f></div><div data-out class="wl-sec"></div>`;
       const out = $("[data-out]", el);
-      const inp = addrForm($("[data-f]", el), { value: ADDR.test(arg || "") ? arg : "", button: "Look up", icon: "user-search", onGo: (a) => (location.hash = `#/wallet-lookup/${a}`) });
+      const inp = addrForm($("[data-f]", el), { value: ADDR.test(arg || "") ? arg : "", button: "Look up", icon: "user-search", onGo: (a) => (location.hash === `#/wallet-lookup/${a}` ? B.render() : (location.hash = `#/wallet-lookup/${a}`)) });
       if (!ADDR.test(arg || "")) {
         if (window.wallet.address && !inp.value) inp.value = window.wallet.address;
         return;

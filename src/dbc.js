@@ -325,7 +325,7 @@ async function names(env, ids) {
 // A pair token as the page shows it: decimals, program and wallet scale from chain; name from Jupiter. 400 if unusable.
 async function quoteInfo(env, conn, mint) {
   let key; try { key = new PublicKey(mint); } catch { throw bad("That isn't a valid token address."); }
-  const info = await conn.getAccountInfo(key).catch(() => null);
+  const info = await conn.getAccountInfo(key).catch((e) => { throw new HttpError(502, "Couldn't reach Solana. Try again in a moment.", `quoteInfo: ${e?.message || e}`); });
   if (!info) throw bad("There's no token at that address.");
   if (!info.owner.equals(TOKEN_PROGRAM_ID) && !info.owner.equals(TOKEN_2022_PROGRAM_ID)) throw bad("That address isn't a token.");
   if (mint === "9pan9bMn5HatX4EJdBwg9VgCa7Uz5HL8N1m5D3NdXejP") throw bad("Use SOL, not Token-2022 wrapped SOL.");

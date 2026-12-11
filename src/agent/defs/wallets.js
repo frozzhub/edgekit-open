@@ -37,7 +37,7 @@ export default [
   },
   {
     name: "check_address_poisoning", title: "Address poisoning check", group: "Wallets", kind: "read",
-    description: "Read a wallet's last 300 transactions and find look-alike addresses (same first and last 4 characters as an address the wallet really sent to), the trick poisoners use to get you to copy the wrong address. Returns the addresses it really sent to (`sent`) and the `lookalikes` with the real address, the fake one, and whether the fake sent dust or zero-value transfers. Never send to a `fake` address. Can take up to 30 seconds.",
+    description: "Read a wallet's last 300 transactions and find look-alike addresses (same first and last 3 characters as an address the wallet really sent to or was really paid by; `paidYou` marks the second kind), the trick poisoners use to get you to copy the wrong address. Returns the addresses it really sent to (`sent`) and the `lookalikes` with the real address, the fake one, and whether the fake sent dust or zero-value transfers. Never send to a `fake` address. Can take up to 30 seconds.",
     input: obj({ address: address("wallet") }, ["address"]),
     route: { method: "GET", path: "/api/walletscan/poison" },
   },

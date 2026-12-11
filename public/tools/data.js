@@ -79,7 +79,7 @@
       if (!s || !alive(root)) return;
       const n = s.holders.length;
       el.innerHTML = `<div class="dt-stack">
-        ${n ? head("Holders", n.toLocaleString("en-US"), "", `${s.accounts.toLocaleString("en-US")} token accounts read · supply ${fmt.num(Number(rawText(s.supply, s.decimals)))} · ${esc(fmt.ago(s.at))} ago`) : ""}
+        ${n ? head("Holders", n.toLocaleString("en-US") + (s.capped ? "+" : ""), "", `${s.accounts.toLocaleString("en-US")} token accounts read · supply ${fmt.num(Number(rawText(s.supply, s.decimals)))} · ${esc(fmt.ago(s.at))} ago`) : ""}
         ${s.capped ? `<div class="notice warn">${icon("info")}<div>This coin has more than 20,000 token accounts. Only the first 20,000 were read, so this list is partial and may miss some big holders.</div></div>` : ""}
         <div class="card" style="padding:6px">${n ? `<div class="card-h dt-cardh"><h3>Top ${Math.min(100, n)}</h3><h3>Share and coins held</h3></div><div class="rows dt-rows dt-list">${s.holders.slice(0, 100).map((h, i) => holderRow(h, i, s.decimals)).join("")}</div>` : `<div class="empty">No wallet holds this coin yet. Holders appear here once someone buys.</div>`}</div>
         ${n ? `<p class="note">Pools, curves and other program accounts are marked where we can tell.</p>` : ""}
@@ -135,7 +135,7 @@
         if (!rows.length) return say(pool.length ? "Every share rounds to zero. Raise the total." : "No holders match. Untick the skip box or pick another coin.");
         const total = rows.reduce((t, r) => t + BigInt(r.raw), 0n).toString(), sym = mint === "SOL" ? "SOL" : "coins";
         out.innerHTML = `<div class="sep"></div>${head("Total to send", `${fmt.units(total, d, d)} ${sym}`, "", `To ${rows.length.toLocaleString("en-US")} wallet${rows.length === 1 ? "" : "s"}`)}
-          ${me ? "" : `<p class="note" style="margin:10px 0 0">Connect your wallet in Multisend; your own wallet is left off the list.</p>`}
+          ${me ? "" : `<p class="note" style="margin:10px 0 0">No wallet connected, so your own wallet can't be left off. If you hold this coin, connect first and prepare again.</p>`}
           <button class="btn btn-wide" id="open" style="margin-top:14px">${icon("send")}Open in Multisend</button>`;
         $("#prep", el).classList.add("btn-ghost"); // one main button: Multisend now
         $("#open", out).onclick = () => {
@@ -158,7 +158,7 @@
       const t = await load(root, el, `/api/data/tx?sig=${arg}`, () => this.render(root, arg));
       if (!t || !alive(root)) return;
       const sol = t.sol.map((x) => `<div class="row"><div class="row-main"><div class="row-name">${copyBtn(x.account)}</div><div class="row-sub">${x.account === t.signer ? "Signer" : ""}</div></div><div class="row-r dt-amt">${signed(x.change, 9, 9)}</div></div>`).join("");
-      const tok = t.tokens.map((x) => `<div class="row"><div class="row-main"><div class="row-name">${copyBtn(x.owner)}</div><div class="row-sub">${esc(x.name || fmt.short(x.mint))}</div></div><div class="row-r dt-amt">${signed(x.change, x.decimals)} ${esc(x.symbol || "")}</div></div>`).join("");
+      const tok = t.tokens.map((x) => `<div class="row"><div class="row-main"><div class="row-name">${copyBtn(x.owner)}</div><div class="row-sub">${x.name ? `${esc(x.name)} · ` : ""}${esc(fmt.short(x.mint))}</div></div><div class="row-r dt-amt">${signed(x.change, x.decimals)} ${esc(x.symbol || "")}</div></div>`).join("");
       const list = (title, rows, foot = "") => `<div class="card" style="padding:6px"><div class="card-h dt-cardh"><h3>${title}</h3></div><div class="rows dt-rows">${rows}</div>${foot}</div>`;
       el.innerHTML = `<div class="dt-stack">
         <div class="verdict ${t.ok ? "ok" : "err"}">${icon(t.ok ? "check" : "x")}<div style="min-width:0"><h3>${t.ok ? "Succeeded" : "Failed"}</h3>

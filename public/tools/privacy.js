@@ -38,7 +38,7 @@
       const el = page(root, "Privacy check", "One wallet in: whether its Privacy Rings moves can be matched, and what public data ties it to a person. Read-only.");
       el.innerHTML = `<div class="card"><div class="input-row"><input class="input mono" data-a placeholder="Wallet address" aria-label="Wallet address" autocomplete="off" spellcheck="false" value="${esc(ADDR.test(arg || "") ? arg : window.wallet?.address || "")}"><button class="btn" data-go>${icon("shield-check")}Check wallet</button></div></div><div data-out class="ut-col" style="margin-top:14px"></div>`;
       const inp = $("[data-a]", el), out = $("[data-out]", el);
-      const go = () => { const a = inp.value.trim(); if (!ADDR.test(a)) return toast("That isn't a valid wallet address.", "err"); location.hash = `#/privacy-check/${a}`; };
+      const go = () => { const a = inp.value.trim(); if (!ADDR.test(a)) return toast("That isn't a valid wallet address.", "err"); location.hash === `#/privacy-check/${a}` ? B.render() : (location.hash = `#/privacy-check/${a}`); };
       $("[data-go]", el).onclick = go; inp.onkeydown = (e) => { if (e.key === "Enter") go(); };
       if (!ADDR.test(arg || "")) return;
       const load = async () => {
@@ -59,7 +59,11 @@
       d.name && `${d.name.name || "A .sol name"} is set as its name.`,
     ].filter(Boolean);
     const caveat = "From public data only: an exchange or RPC provider can see more.";
+    // Parts that couldn't be read at all, so "nothing ties it to you" isn't claimed on missing data.
+    const gaps = d.nameError || d.counterparties == null;
     const [cls, ic, h, p] = bad.length ? ["err", "shield-off", "This wallet can be tied to you", [...bad, !r.up && "RingScan isn't answering, so the Rings part wasn't checked.", caveat]]
+      : !r.up && d.nameError && d.counterparties == null ? ["warn", "circle-alert", "Couldn't check this wallet right now", ["RingScan and the wallet's history didn't answer. Try again in a minute."]]
+      : gaps ? ["warn", "circle-alert", "Only partly checked", [!r.up && "RingScan isn't answering, so the Rings part wasn't checked.", r.up && r.score != null && `The best Rings deposit and withdrawal pair scores ${r.score}/100.`, "Some public data couldn't be read right now, so this may miss something. Try again in a minute.", caveat]]
       : !r.up ? ["warn", "circle-alert", "Rings part not checked", ["RingScan isn't answering right now. Nothing else we read ties this wallet to you.", caveat]]
       : r.score != null ? ["warn", "circle-alert", "Some Rings moves could be matched", [`The best deposit and withdrawal pair scores ${r.score}/100. Nothing else we read ties this wallet to you.`, caveat]]
       : ["ok", "shield-check", "Nothing obvious ties this wallet to you", [caveat]];

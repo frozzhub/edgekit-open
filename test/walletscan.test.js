@@ -6,6 +6,8 @@ const W = "4vw54BmAogeRV3vPKWyFet5yf8DTLcREzdSzx4rw9Ud9";
 const REAL = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
 const FAKE = "7xKXaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaagAsU";
 const OTHER = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
+const PAYER = "CgJbuxohymviWRP7NMyvwcdLXwT2BqM4YCvWLAwdMT6a";
+const PFAKE = "CgJbzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz6T6a";
 const nat = (from, to, amount) => ({ fromUserAccount: from, toUserAccount: to, amount });
 const tok = (from, to, tokenAmount) => ({ fromUserAccount: from, toUserAccount: to, tokenAmount, mint: "M" });
 const tx = (t, native = [], token = [], extra = {}) => ({ signature: "s" + t, timestamp: t, type: "TRANSFER", nativeTransfers: native, tokenTransfers: token, ...extra });
@@ -43,6 +45,13 @@ test("poison: skips failed transactions, self-transfers and junk; dust edge", ()
   assert.equal(r.lookalikes[0].dust, 0); // above dust: still a look-alike, not counted as dust
 });
 
+test("poison: a 4+3 look-alike of an address that paid the wallet is found once", () => {
+  assert.equal(lookAlike(PAYER, PFAKE), true);
+  const r = poison([tx(1, [nat(PAYER, W, 2e9)]), tx(2, [nat(PAYER, W, 3e9)]), tx(3, [nat(PFAKE, W, 2e9)]), tx(4, [nat(OTHER, W, 1)])], W);
+  assert.deepEqual(r.sent, []);
+  assert.equal(r.lookalikes.length, 1);
+  assert.equal(r.lookalikes[0].real, PAYER); assert.equal(r.lookalikes[0].fake, PFAKE); assert.equal(r.lookalikes[0].paidYou, true);
+});
 const asset = (o = {}) => ({ id: o.id || "A", interface: o.interface || "V1_NFT", content: { metadata: { name: o.name ?? "Cool #1", description: o.desc || "" } },
   grouping: o.col === undefined ? [{ group_key: "collection", group_value: "C1", collection_metadata: { name: "Cool" } }] : o.col, compression: { compressed: !!o.cnft } });
 

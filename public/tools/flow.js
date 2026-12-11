@@ -60,7 +60,7 @@
         const q = mode === "wallet" ? `wallet=${wal}` : `amount=${encodeURIComponent(amt)}`;
         let r, c;
         try { [r, c] = await Promise.all([api(`/api/flow/sell?mint=${mint}&${q}`), meta(mint)]); }
-        catch (e) { if (alive(root)) failed(res, e, run); return; }
+        catch (e) { if (alive(root)) failed(res, e, () => B.busy(go, run)); return; }
         if (!alive(root)) return;
         const amount = fmt.units(r.amount, r.decimals), value = r.usdPrice != null ? r.usdPrice * Number(amount.replace(/,/g, "")) : null;
         const getUsd = r.quote && r.solUsd ? (Number(r.quote.outLamports) / 1e9) * r.solUsd : null;
@@ -81,8 +81,8 @@
           : `<div class="card"><div class="card-h"><h3>Biggest sale it can take</h3></div><p class="note" style="margin:0">Unknown: Jupiter has no USD price for this coin.</p></div>`;
         res.innerHTML = `<div class="ut-col">${sold}${lad}<p class="note">Live Jupiter quotes, checked ${esc(time(Date.now()))}. A quote, not a promise: the price moves and your own swap may route differently.</p></div>`;
       };
-      go.onclick = run;
-      root.querySelectorAll("input").forEach((i) => (i.onkeydown = (e) => { if (e.key === "Enter") run(); }));
+      go.onclick = () => B.busy(go, run); // one quote at a time
+      root.querySelectorAll("input").forEach((i) => (i.onkeydown = (e) => { if (e.key === "Enter") B.busy(go, run); }));
       if (arg) $("#amt", root).focus(); else m.focus();
     },
   });
@@ -102,7 +102,7 @@
         res.innerHTML = `<div class="card">${skeleton(6)}</div>`;
         let r, c;
         try { [r, c] = await Promise.all([api(`/api/flow/trades?mint=${mint}`), meta(mint)]); }
-        catch (e) { if (alive(root)) failed(res, e, run); return; }
+        catch (e) { if (alive(root)) failed(res, e, () => B.busy(go, run)); return; }
         if (!alive(root)) return;
         const total = r.buyUsd + r.sellUsd, h = r.pool.h24;
         const [cls, ic, word] = VERDICT[r.verdict] || ["", "activity", "Unknown"];
@@ -119,9 +119,10 @@
           <p class="note">${r.source === "Helius" ? "Swaps from Helius that touch this coin; pools are mixed." : `Trades from GeckoTerminal on ${esc(r.pool.name || "the top pool")} (${usd(r.pool.reserve)} liquidity). Other pools aren't counted.`} Wallets are net in or out across these trades. Even means within 5% either way.</p>
         </div>`;
       };
-      go.onclick = run;
-      m.onkeydown = (e) => { if (e.key === "Enter") run(); };
-      if (arg && ADDR.test(arg)) run(); else m.focus();
+      const once = () => B.busy(go, run);
+      go.onclick = once;
+      m.onkeydown = (e) => { if (e.key === "Enter") once(); };
+      if (arg && ADDR.test(arg)) once(); else m.focus();
     },
   });
 })();

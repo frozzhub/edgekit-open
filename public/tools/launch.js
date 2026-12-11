@@ -227,7 +227,7 @@ details[open]>.ln-fold>.i:last-child,.ln-fold[aria-expanded="true"]>.i:last-chil
       const plainNote = () => (isSol() ? "Your coin trades against SOL." : `Your coin trades against ${esc(s.pair.symbol)}${s.pair.source === "pumpCoin" ? ", a pump.fun coin" : ""}. Its trading fees are paid in ${esc(s.pair.symbol)} too.`);
       async function loadQuotes() {
         try { s.quotes = (await B.api("/api/launch/quotes")).quotes; SOL.icon ||= s.quotes.find((r) => r.mint === SOL.mint)?.icon || null; if (B.alive(root)) paintPairs(); }
-        catch (e) { if (!B.alive(root)) return; s.quotes = []; pairsEl.innerHTML = ""; pairNote.innerHTML = `Couldn't load pump.fun's pair list (${why(e.message)}). SOL still works. <button type="button" class="btn btn-ghost btn-sm" id="lnPairRetry">${icon("refresh-cw")}Try again</button>`; $("#lnPairRetry", root).onclick = () => { pairsEl.innerHTML = '<div class="skel ln-skel"></div>'.repeat(6); loadQuotes(); }; }
+        catch (e) { if (!B.alive(root)) return; s.quotes = []; pairsEl.innerHTML = ""; pairNote.innerHTML = `Couldn't load pump.fun's pair list. SOL still works. <button type="button" class="btn btn-ghost btn-sm" id="lnPairRetry">${icon("refresh-cw")}Try again</button>`; $("#lnPairRetry", root).onclick = () => { pairsEl.innerHTML = '<div class="skel ln-skel"></div>'.repeat(6); loadQuotes(); }; }
       }
       let fSeq = 0, fTimer;
       async function paintPairs() {
@@ -310,7 +310,7 @@ details[open]>.ln-fold>.i:last-child,.ln-fold[aria-expanded="true"]>.i:last-chil
         paintChips();
         clearTimeout(qTimer);
         const raw = toRawBuy(buy.value), q = $("#lnQuote", root), seq = ++qSeq;
-        if (raw == null) { q.textContent = `Enter an amount like ${isSol() ? "0.5" : "10"}`; return; }
+        if (raw == null) { q.textContent = `Enter an amount like ${isSol() ? "0.5" : "10"}.`; return; }
         if (raw === "0") { q.textContent = isSol() ? "Buy your own coin first, in the same transaction as the launch." : `Buy your own coin first with ${s.pair.symbol}, right after the launch.`; return; }
         q.textContent = "Working out tokens…";
         qTimer = setTimeout(async () => {

@@ -58,8 +58,8 @@
     if (!/^image\//.test(f.type)) throw new Error("That file isn't an image. Pick a PNG, JPG, WebP, GIF or SVG.");
     if (f.size > I.MAX_BYTES) throw new Error(`That image is ${I.bytes(f.size)}. Pick one under 30 MB.`);
     const url = URL.createObjectURL(f), img = new Image();
-    img.src = url;
-    try { await img.decode(); } catch { URL.revokeObjectURL(url); throw new Error("Couldn't open that image. It may be damaged, or a format your browser can't read (export HEIC photos as JPG first)."); }
+    // onload, not img.decode(): decode() can hang in a background tab and rejects some SVGs in Firefox.
+    try { await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url; }); } catch { URL.revokeObjectURL(url); throw new Error("Couldn't open that image. It may be damaged, or a format your browser can't read (export HEIC photos as JPG first)."); }
     const w = img.naturalWidth, h = img.naturalHeight;
     if (!w || !h) { URL.revokeObjectURL(url); throw new Error("This image has no size set. Open it in an editor and export it as PNG."); }
     if (w > I.MAX_SIDE || h > I.MAX_SIDE) { URL.revokeObjectURL(url); throw new Error(`This image is ${w} × ${h}. Images up to ${I.MAX_SIDE} px a side work here.`); }
@@ -394,10 +394,12 @@
         <div class="field"><span class="label">Colour</span><div class="input-row"><div class="chips" id="col">${COLORS.map(([v, l]) => `<button class="chip ${v === color ? "on" : ""}" data-v="${v}">${l}</button>`).join("")}</div><input type="color" class="im-color" id="cc" value="${color}" aria-label="Pick any colour"></div></div>
         <label class="check"><input type="checkbox" id="fill" checked><span>Fill see-through areas with the colour too</span></label>
         <button class="btn btn-wide" id="go">${icon("frame")}<span id="goL">Add border</span></button></div>`;
-      pickOne(body, "#bw", (v) => { pct = Number(v); const l = $("#goL", body); if (l) l.textContent = pct ? "Add border" : "Fill background"; });
+      // No border and no fill would change nothing: keep the button off until one is on.
+      const ready = () => { $("#go", body).disabled = !pct && !fill; };
+      pickOne(body, "#bw", (v) => { pct = Number(v); const l = $("#goL", body); if (l) l.textContent = pct ? "Add border" : "Fill background"; ready(); });
       pickOne(body, "#col", (v) => { color = v; $("#cc", body).value = v; });
       $("#cc", body).oninput = (e) => { color = e.target.value; body.querySelectorAll("#col [data-v]").forEach((x) => x.classList.toggle("on", x.dataset.v === color)); };
-      $("#fill", body).onchange = (e) => (fill = e.target.checked);
+      $("#fill", body).onchange = (e) => { fill = e.target.checked; ready(); };
       $("#go", body).onclick = (e) => run(root, e.currentTarget, async () => {
         const b = Math.round((Math.max(src.w, src.h) * pct) / 100), d = I.borderSize(src.w, src.h, b);
         if (d.w !== src.w + 2 * b || d.h !== src.h + 2 * b) throw new Error(`With this border the image would pass ${I.MAX_SIDE} px. Pick a thinner border or resize first.`);

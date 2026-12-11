@@ -112,13 +112,14 @@
       const stop = () => { workers.forEach((w) => w.terminate()); workers = []; clearInterval(timer); timer = null; go.innerHTML = `${icon("fingerprint")}Find address`; go.classList.remove("btn-ghost"); };
       const estimate = () => {
         const msg = V.validate(pre.value, suf.value, cs.checked);
+        if (!workers.length) go.disabled = !!msg; // Stop stays clickable while it runs
         if (msg && (pre.value || suf.value)) { est.textContent = msg; est.classList.add("dv-warn"); return; }
         est.classList.remove("dv-warn");
         if (!pre.value && !suf.value) return;
         expected = V.expectedTries(pre.value, suf.value, cs.checked);
         est.textContent = `About ${fmt.num(expected)} tries on average${rate ? `, around ${dur(expected / rate)} at this speed` : ""}. It can take much longer or much less.`;
       };
-      [pre, suf, cs].forEach((x) => (x.oninput = x.onchange = estimate));
+      [pre, suf, cs].forEach((x) => (x.oninput = x.onchange = estimate)); estimate();
       const paint = () => {
         if (!alive(root)) return stop();
         const secs = (Date.now() - started) / 1000; rate = secs > 0 ? total / secs : 0;

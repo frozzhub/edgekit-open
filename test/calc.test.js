@@ -178,3 +178,22 @@ test("QR: encodes and decodes text, CAs, UTF-8 and every version up to 10", () =
   assert.equal(C.qr("x".repeat(C.qrCap(10) + 1)), null);
   assert.equal(C.qr("So11111111111111111111111111111111111111112").version, 4); // 43 bytes > 42 (3-M)
 });
+
+test("position: a missing exit is no result, not a -100% loss", () => {
+  assert.equal(C.position({ entry: 100000, exit: null, size: 1 }), null);
+  assert.equal(C.position({ entry: 100000, exit: "", size: 1 }), null);
+  assert.equal(C.position({ entry: 1, exit: 0, size: 1 }).pct, -100);
+});
+
+test("launch: a dev buy past the curve costs what buying the whole curve costs", () => {
+  const r = C.launch(100_000_000_000n), P = C.PUMP;
+  assert.equal(r.full, true);
+  assert.equal(r.tokens, P.realToken);
+  // the SOL in buys at least realToken, and one lamport less does not
+  const out = (i) => (i * P.virtualToken) / (P.virtualSol + i);
+  assert.ok(out(r.input) >= P.realToken && out(r.input - 1n) < P.realToken);
+  assert.equal(r.spend, r.input + r.fee);
+  assert.ok(r.spend < 90_000_000_000n && r.spend > 80_000_000_000n);
+  const small = C.launch(1_000_000_000n);
+  assert.equal(small.spend, small.cap);
+});

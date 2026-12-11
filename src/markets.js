@@ -208,6 +208,8 @@ async function stocks(env) {
     getJson(`https://query1.finance.yahoo.com/v7/finance/spark?symbols=${tickers.join(",")}&range=1d&interval=1d`, "Yahoo Finance", { accept: "application/json", "user-agent": "Mozilla/5.0" }).then(parseSpark).catch(() => null),
   ]);
   const by = new Map(meta.map((t) => [t.mint, t]));
+  // Not cached: one Jupiter blip would otherwise blank every on-chain price for two minutes.
+  if (!syms.some((s) => px[XSTOCKS[s]]?.usd != null || by.get(XSTOCKS[s])?.price != null)) throw new HttpError(502, "Couldn't load on-chain prices. Try again in a moment.");
   return {
     realSource: real ? "Yahoo Finance" : null, at: Date.now(),
     stocks: syms.map((s, i) => {

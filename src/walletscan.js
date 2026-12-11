@@ -14,13 +14,14 @@ function heliusKey(env) {
   return k;
 }
 
-// Same first 4 and last 4 characters, different address: what a poisoner grinds a vanity address for.
-export const lookAlike = (a, b) => a !== b && a.length > 8 && a.slice(0, 4) === b.slice(0, 4) && a.slice(-4) === b.slice(-4);
+// Same first 3 and last 3 characters, different address: what a poisoner grinds a vanity address for (4+3 and 3+4 are cheaper than 4+4).
+// A random pair matches about 1 in 38 billion times, so this stays quiet on honest histories.
+export const lookAlike = (a, b) => a !== b && a.length > 8 && a.slice(0, 3) === b.slice(0, 3) && a.slice(-3) === b.slice(-3);
 
 // Enhanced transactions → where the wallet really sent value (plain TRANSFERs only, so swap legs to pools stay out), and look-alikes of those anywhere in its history.
 // A transfer out with an amount above zero needs the wallet's signature, so it's real; zero-value "sends" can be faked by anyone.
 export function poison(txs, wallet) {
-  const sent = new Map(), seen = new Map();
+  const sent = new Map(), paid = new Map(), seen = new Map();
   const bump = (m, a, t, extra) => { const r = m.get(a) || { address: a, count: 0, last: null, ...extra }; r.count++; if (t && (!r.last || t > r.last)) r.last = t; m.set(a, r); return r; };
   for (const tx of txs || []) {
     if (!tx || tx.transactionError) continue;
@@ -32,6 +33,8 @@ export function poison(txs, wallet) {
     for (const m of moves) {
       if (typeof m.from !== "string" || typeof m.to !== "string" || m.from === m.to) continue;
       if (m.from === wallet && !m.zero && tx.type === "TRANSFER") bump(sent, m.to, t);
+      // A real payment in needs the sender's signature, so it marks an address the owner may copy to pay back. Dust doesn't count.
+      if (m.to === wallet && !m.zero && !m.dust && tx.type === "TRANSFER") bump(paid, m.from, t);
       const other = m.from === wallet ? m.to : m.to === wallet ? m.from : null;
       if (!other) continue;
       const r = bump(seen, other, t, { zero: 0, dust: 0 });
@@ -39,9 +42,13 @@ export function poison(txs, wallet) {
     }
   }
   const lookalikes = [];
-  for (const real of sent.values()) for (const s of seen.values()) {
+  const known = [...sent.values(), ...[...paid.values()].filter((p) => !sent.has(p.address)).map((p) => ({ ...p, paidYou: true }))];
+  for (const real of known) for (const s of seen.values()) {
     if (!lookAlike(real.address, s.address)) continue;
-    lookalikes.push({ real: real.address, fake: s.address, count: s.count, zero: s.zero, dust: s.dust, last: s.last, alsoSent: sent.has(s.address) });
+    // Two look-alikes that both only paid in: report the pair once, the one that paid more often as the real one.
+    if (real.paidYou && sent.has(s.address)) continue; // the address the wallet sent to is the real one
+    if (real.paidYou && paid.has(s.address) && (paid.get(s.address).count > real.count || (paid.get(s.address).count === real.count && s.address < real.address))) continue;
+    lookalikes.push({ real: real.address, fake: s.address, count: s.count, zero: s.zero, dust: s.dust, last: s.last, alsoSent: sent.has(s.address), ...(real.paidYou ? { paidYou: true } : {}) });
   }
   lookalikes.sort((a, b) => (b.last || 0) - (a.last || 0));
   return { sent: [...sent.values()].sort((a, b) => (b.last || 0) - (a.last || 0)), lookalikes };

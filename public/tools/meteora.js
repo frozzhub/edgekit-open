@@ -295,6 +295,7 @@
       function read(forPreview = false) {
         const u = unitOf();
         if (s.kind === "have" && !s.base) throw new Error("Paste the coin's address first.");
+        if (s.kind === "have" && s.base.mint === s.quote.mint) throw new Error("Pick a quote token other than the coin itself.");
         if (s.kind === "new") {
           const dec = Number(q("mtDec").value);
           if (!Number.isInteger(dec) || dec < 0 || dec > 9) throw new Error("Decimals must be a whole number from 0 to 9.");

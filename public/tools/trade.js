@@ -150,7 +150,8 @@
       if (!s.mint) return (q.innerHTML = "");
       if (!raw) {
         q.innerHTML = s.side === "sell" && !wallet.address ? `<p class="note">Connect a wallet to sell.</p>`
-          : s.side === "sell" && s.bal && !held() ? `<p class="note">This wallet doesn't hold ${esc(sym())}.</p>` : "";
+          : s.side === "sell" && s.bal && !held() ? `<p class="note">This wallet doesn't hold ${esc(sym())}.</p>`
+          : amt.value.trim() ?`<p class="note">Enter an amount like 0.5.</p>` : "";
         return;
       }
       if (over(raw)) return (q.innerHTML = notice("That's more than your wallet holds."));
@@ -162,7 +163,8 @@
       if (!o) return (q.innerHTML = get(sk, kv("Minimum received", sk, "") + kv("Price impact", sk, "") + kv("Route", sk, "")));
       const outDec = s.side === "buy" ? (held()?.decimals ?? s.coin?.decimals) : 9, outSym = s.side === "buy" ? sym() : "SOL";
       q.innerHTML = get(`${M.units(o.outAmount, outDec, Math.min(outDec, 6))} <span class="muted">${esc(outSym)}</span>`,
-        kv("Minimum received", esc(M.minReceived(o.otherAmountThreshold, outDec, outSym)))
+        // Auto slippage without a wallet: Jupiter sets the floor only once it knows the taker, so the quote's minimum equals its output.
+        kv("Minimum received", s.slip == null && !params(raw).taker ? `<span class="muted">Set when you swap</span>` : esc(M.minReceived(o.otherAmountThreshold, outDec, outSym)), s.slip == null && !params(raw).taker ? "" : "num")
         + kv("Price impact", `<span class="${o.impact > 5 ? "tr-amber" : ""}">${o.impact < 0.01 ? "&lt;0.01" : o.impact.toFixed(2)}%</span>`)
         + kv("Route", esc(o.route?.length ? o.route.join(", ") : o.router || "Jupiter"))
         + (B.cfg.feeOn && o.ourFeeBps > 0 ? kv("Fee", `${o.ourFeeBps / 100}%`) : ""))
@@ -262,7 +264,7 @@
           catch (e) { list = e.status === 404 ? [] : null; }
           if (!live() || q.value.trim() !== v) return;
           res.innerHTML = list == null ? `<div class="empty">Search isn't answering. Try again in a moment.</div>`
-            : !list.length ? `<div class="empty">No coins match "${esc(v)}".</div>`
+            : !list.length ? `<div class="empty">${ADDR.test(v) ? "No coin at that address. If it's a wallet, paste the coin's address instead." : `No coins match "${esc(v)}".`}</div>`
             : `<div class="rows">${list.slice(0, 8).map((c) => `<button class="row tr-pick" data-pick="${esc(c.mint)}">${avatar(c)}<div class="row-main"><div class="row-name">${esc(c.name || c.symbol)}</div><div class="row-sub">${esc(c.symbol || "")}</div></div><div class="row-r"><span class="num">${fmt.usd(c.mcap)}</span></div></button>`).join("")}</div>`;
           res.querySelectorAll("[data-pick]").forEach((b) => (b.onclick = () => (location.hash = `#/swap/${b.dataset.pick}${s.side === "sell" ? "/sell" : ""}`)));
         }, 250);

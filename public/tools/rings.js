@@ -371,7 +371,7 @@
         if (n && R.toRaw(n, tok.decimals) == null) return toast(`${tok.symbol} has ${tok.decimals} decimals; that amount is too small.`, "err");
         const url = `${location.origin}/#/${hash}`;
         out.innerHTML = `<div class="card rg-gap">${devnetNote(cluster)}
-          ${reg === false ? notice("This address has no private balance set up yet, so it can't be paid privately. The payer can still send a public payout to it.", "circle-alert", "warn") : reg === null ? notice("Couldn't check this address right now.", "circle-alert", "warn") : notice("This address can be paid privately.", "check", "ok")}
+          ${reg === false ? notice("This address has no private balance set up yet, so it can't be paid privately. The payer can still send a public payout to it.", "circle-alert", "warn") : reg === null ? notice("Couldn't check this address right now. The link still works; Private send checks the address again before the payer sends.", "circle-alert", "warn") : notice("This address can be paid privately.", "check", "ok")}
           <div class="kv"><span>Pay</span><span class="mono">${esc(fmt.short(a))}</span></div>
           <div class="kv"><span>Amount</span><span class="num">${n ? `${esc(n)} ${esc(tok.symbol)}` : `Payer chooses (${esc(tok.symbol)})`}</span></div>
           <p class="rg-link">${esc(url)}</p>

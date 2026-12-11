@@ -32,7 +32,8 @@ const annotations = (d) => ({
   idempotentHint: d.kind === "read",
   openWorldHint: true,
 });
-const describe = (d) => (d.kind === "transaction" ? `${d.description} Returns an unsigned transaction: nothing moves until your wallet signs it.` : d.description);
+// Tools that send an already-signed transaction take signedTransaction: the "unsigned" note would be wrong there.
+const describe = (d) => (d.kind === "transaction" && !d.input?.properties?.signedTransaction ? `${d.description} Returns an unsigned transaction: nothing moves until your wallet signs it.` : d.description);
 
 export function catalog() {
   return [...TOOLS.values()].map((d) => ({ name: d.name, title: d.title, group: d.group, kind: d.kind, description: describe(d), inputSchema: publicSchema(d.input), ...(d.next ? { next: d.next } : {}) }));

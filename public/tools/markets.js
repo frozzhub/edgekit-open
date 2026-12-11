@@ -80,7 +80,7 @@
     if (c.price == null) c.price = (await api(`/api/prices?ids=${c.mint}`).catch(() => ({})))[c.mint]?.usd ?? null;
     return c;
   }
-  const coinLine = (c) => `<div class="mk-coin">${avatar(c, "av-sm")}<span>${esc(c.name || fmt.short(c.mint))}${c.symbol ? ` · ${esc(c.symbol)}` : ""} · ${c.price ? fmt.price(c.price) : "price unknown"}</span></div>`;
+  const coinLine = (c) => `<div class="mk-coin">${avatar(c, "av-sm")}<span>${esc(c.mint === SOL ? "Solana" : c.name || fmt.short(c.mint))}${c.symbol ? ` · ${esc(c.symbol)}` : ""} · ${c.price ? fmt.price(c.price) : "price unknown"}</span></div>`;
 
   // ---------- Currency converter ----------
   const FIRST = ["USD", "EUR", "GBP", "JPY", "CNY", "KRW", "INR", "THB", "AUD", "CAD", "CHF", "SGD", "HKD", "BRL", "TRY", "NGN", "PHP", "VND", "IDR", "MXN"];
@@ -229,7 +229,7 @@
         el.innerHTML = `<div class="mk-stack">${top ? head("Highest yield", esc(n(top.apy * 100, 2)) + "%", "", esc(top.symbol)) : ""}
           <div class="card mk-list" style="padding:6px"><div class="card-h"><h3>${list.length} liquid staking tokens</h3><h3>APY</h3></div><div class="rows">${list.map((l) => {
             const m = meta.get(l.mint) || {};
-            const sub = [l.value ? n(l.value, 4) + " SOL each" : "", l.tvl ? fmt.num(l.tvl) + " staked" : ""].filter(Boolean).join(" · ");
+            const sub = [l.value ? n(l.value, 4) + " SOL each" : "", l.tvl ? fmt.num(l.tvl) + " SOL staked" : ""].filter(Boolean).join(" · ");
             return `<div class="row" data-mint="${esc(l.mint)}" title="${esc(l.source)}">${avatar(m)}<div class="row-main"><div class="row-name">${esc(l.symbol)}</div>${sub ? `<div class="row-sub">${esc(sub)}</div>` : ""}${l.source !== common ? `<div class="row-sub">${esc(l.source)}</div>` : ""}</div><div class="row-r">${l.apy == null ? `<span class="num muted">Unknown</span>` : `<span class="num">${esc(n(l.apy * 100, 2))}%</span>`}</div></div>`;
           }).join("")}</div></div>
           <p class="note mk-src">Source: ${esc(common || "Unknown")}, unless a row says otherwise. Read ${esc(new Date(r.at).toLocaleTimeString())}.</p>
@@ -252,12 +252,14 @@
         if (!alive(root)) return;
         const t = r.stocks.map((s) => s.realTime).filter(Boolean);
         // A gap of 1% or more is worth a look (amber): a premium or discount isn't profit or loss.
-        const gapText = (g) => `${g > 0 ? "+" : ""}${n(g, 2)}%`, far = (g) => Math.abs(g) >= 1;
+        const gapText = (g) => { const r = Math.round(g * 100) / 100; return r === 0 ? "0%" : `${r > 0 ? "+" : ""}${n(r, 2)}%`; }, far = (g) => Math.abs(g) >= 1;
         const wide = r.stocks.reduce((w, s) => (s.gap != null && (!w || Math.abs(s.gap) > Math.abs(w.gap)) ? s : w), null);
-        el.innerHTML = `<div class="mk-stack">${r.realSource ? "" : warn("The real share price is unavailable right now. On-chain prices still show.")}
+        const noChain = !r.stocks.some((s) => s.onchain);
+        el.innerHTML = `<div class="mk-stack">${noChain ? failed("On-chain prices didn't load, so there are no gaps to show. Try again in a minute.") : r.realSource ? "" : warn("The real share price is unavailable right now. On-chain prices still show.")}
           ${wide ? head("Widest gap", esc(gapText(wide.gap)), far(wide.gap) ? "mk-amber" : "", `${esc(wide.name || wide.symbol)}: on chain ${esc(usd(wide.onchain))}, share ${esc(usd(wide.real))}`) : ""}
           <div class="card mk-list" style="padding:6px"><div class="card-h"><h3>${r.stocks.length} xStocks</h3><h3>Gap</h3></div><div class="rows">${r.stocks.map((s) => `<div class="row" data-mint="${esc(s.mint)}">${avatar(s)}<div class="row-main"><div class="row-name">${esc(s.name || s.symbol)}</div><div class="row-sub">${esc([s.onchain ? "On chain " + usd(s.onchain) : "", s.real ? "Share " + usd(s.real) : ""].filter(Boolean).join(" · "))}</div></div><div class="row-r">${s.gap == null ? `<span class="num muted">Unknown</span>` : `<span class="num ${far(s.gap) ? "mk-amber" : ""}">${esc(gapText(s.gap))}</span>`}</div></div>`).join("")}</div></div>
           <p class="note mk-src">On-chain price from Jupiter.${r.realSource ? ` Share price from ${esc(r.realSource)}: the last trade${t.length ? `, as of ${esc(new Date(Math.max(...t)).toLocaleString())}` : ""}. When the market is shut, the gap compares with the last close.` : ""} A gap can come from fees, thin liquidity or a stale quote. Not a recommendation.</p></div>`;
+        if (noChain) $("[data-retry]", el).onclick = load;
       };
       load();
     },

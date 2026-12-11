@@ -269,12 +269,12 @@
         $("#dbOwn", root).hidden = s.mode !== "own"; $("#dbCfg", root).hidden = s.mode !== "config";
         $("#dbBuy", root).value = ""; paintUnits(); paintBalance(); refresh();
       };
-      $("#dbAdvBtn", root).onclick = () => { s.adv = !s.adv; $("#dbAdv", root).hidden = !s.adv; $("#dbAdvBtn", root).setAttribute("aria-expanded", s.adv); showWhen(); };
+      $("#dbAdvBtn", root).onclick = () => { s.adv = !s.adv; $("#dbAdv", root).hidden = !s.adv; $("#dbAdvBtn", root).setAttribute("aria-expanded", s.adv); showWhen(); refresh(); };
       function showWhen() {
         const kind = val("kind"), on = new Set([kind, ...(val("feeOption") === "6" ? ["custom"] : []), ...(val("feeOption") === "6" && +val("mBaseMode") >= 3 ? ["mcapsched"] : []), ...(val("tfOn") ? ["tf"] : [])]);
         // style, not [hidden]: .field sets display:flex, which beats the hidden attribute
         root.querySelectorAll("#dbAdv [data-when]").forEach((el) => { el.style.display = el.dataset.when.split(" ").some((w) => on.has(w)) ? "" : "none"; });
-        const mc = kind !== "threshold";
+        const mc = !s.adv || kind !== "threshold"; // closed Advanced launches the simple market-cap curve
         $("#dbStart", root).closest(".field").style.display = mc ? "" : "none"; $("#dbEnd", root).closest(".field").style.display = mc ? "" : "none";
         if (kind !== "mcap" && val("leftover") === "0") v("leftover").value = "1000"; // the other shapes need a few spare tokens for rounding
       }
@@ -296,7 +296,8 @@
       let pSeq = 0;
       $("#dbPairQ", root).oninput = async (e) => {
         const m = e.target.value.trim(), seq = ++pSeq;
-        if (!ADDR.test(m)) return;
+        if (!m) return paintPairs();
+        if (!ADDR.test(m)) { pairNote.textContent = "Paste the token's address."; return; }
         pairNote.textContent = "Checking that token…";
         try {
           const r = await B.api(`/api/dbc/quote-mint?mint=${encodeURIComponent(m)}`);
@@ -386,15 +387,16 @@
               const r = await B.post("/api/dbc/preview", { spec: sp, amount: raw && raw !== "0" ? raw : undefined });
               if (!B.alive(root) || seq !== rSeq) return;
               const d = r.config, q = r.quote;
-              prev.innerHTML = `Starts at about <b class="num">${esc(d.startMcap)} ${esc(q.symbol)}</b> market cap and graduates to Meteora DAMM v2 at about <b class="num">${esc(d.graduationMcap)} ${esc(q.symbol)}</b>, once <span class="num">${esc(exact(d.threshold, q))} ${esc(q.symbol)}</span> is raised.`;
+              prev.innerHTML = `Starts at about <b class="num">${esc(d.startMcap)} ${esc(q.symbol)}</b> market cap and graduates to Meteora DAMM v2 at about <b class="num">${esc(d.graduationMcap)} ${esc(q.symbol)}</b>, once <span class="num">${esc(amt(d.threshold, q))} ${esc(q.symbol)}</span> is raised.`;
               paintBuy(r.buy, d);
             } else {
               const a = $("#dbCfgAddr", root).value.trim(), box = $("#dbCfgSet", root), note = $("#dbCfgNote", root);
-              if (!ADDR.test(a)) { s.cfg = null; box.innerHTML = ""; paintUnits(); return; }
+              const noCfg = () => { s.cfg = null; box.innerHTML = ""; paintUnits(); paintBuy(null); };
+              if (!ADDR.test(a)) { note.textContent = a ? "That isn't a config address." : "A launchpad's config sets the curve, fees and graduation for every coin made on it."; return noCfg(); }
               if (s.cfg?.address !== a) { note.textContent = "Reading that config…"; box.innerHTML = ""; }
               const r = await B.api(`/api/dbc/config?address=${encodeURIComponent(a)}${raw && raw !== "0" ? `&amount=${raw}` : ""}`);
               if (!B.alive(root) || seq !== rSeq) return;
-              if (!r.ok) { s.cfg = null; note.textContent = r.reason; box.innerHTML = ""; paintUnits(); return; }
+              if (!r.ok) { note.textContent = r.reason; return noCfg(); }
               const fresh = s.cfg?.address !== a;
               s.cfg = r; note.innerHTML = leftoverBlocked(r.config, window.wallet.address)
                 ? `<div class="notice err">${icon("circle-alert")}<div>We won't launch on this config: ${pctOf(r.config.leftover, r.config.supply)} of the supply goes to <span class="mono">${esc(fmt.short(r.config.leftoverReceiver))}</span> when the coin graduates.</div></div>`
@@ -409,6 +411,7 @@
       function paintBuy(buy, d) {
         if (buy) qEl.textContent = `About ${tok(buy.tokens, d.decimals)} tokens, ${pctOf(buy.tokens, d.supply)} of supply, before slippage.${BigInt(buy.fee || "0") > 0n ? ` Fee on it: ${buy.feeInQuote ? `${amt(buy.fee, pair())} ${pair().symbol}` : `${tok(buy.fee, d.decimals)} tokens`}.` : ""}`;
         else if (!$("#dbBuy", root).value.trim()) qEl.textContent = "Buy your own coin first, in the same transaction as the pool.";
+        else if (!pair()) qEl.textContent = "Paste a config address to price the dev buy.";
       }
       root.querySelector("#dbOwn").addEventListener("input", (e) => { if (e.target.id !== "dbPairQ") refresh(); });
       root.querySelector("#dbOwn").addEventListener("change", () => { showWhen(); refresh(); });
@@ -551,7 +554,7 @@
       window.addEventListener("wallet", onWallet);
       paint();
       async function paint() {
-        const wallet = B.needWallet(body, "see your Meteora fees");
+        const wallet = B.needWallet(body, "see your Meteora DBC fees");
         if (!wallet) return;
         body.innerHTML = `<div class="card">${B.skeleton(2)}</div>`;
         let r;

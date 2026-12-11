@@ -23,6 +23,9 @@ export function monthKeys(now) {
 
 // Enhanced transactions (newest first) → the year in numbers. Only transactions at or after `since` count.
 // Spam = coins sent to the wallet by someone else that the wallet never moved in any transaction it paid for.
+// Coins people really get paid in: never spam, even if the wallet never moved them.
+const REAL_COINS = new Set(["EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", "So11111111111111111111111111111111111111112", "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn", "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So", "bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1", "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"]);
+
 export function wrap(txs, wallet, now) {
   const since = now - YEAR, keys = monthKeys(now);
   const list = txs.filter((t) => Number.isFinite(t?.timestamp) && t.timestamp >= since && t.timestamp <= now + 600);
@@ -44,7 +47,7 @@ export function wrap(txs, wallet, now) {
       else if (x.toUserAccount === wallet && x.fromUserAccount !== wallet) gifts.set(x.mint, (gifts.get(x.mint) || 0) + 1);
     }
   }
-  const spam = [...gifts].filter(([m]) => !touched.has(m));
+  const spam = [...gifts].filter(([m]) => !touched.has(m) && !REAL_COINS.has(m));
   const p = pnl(swaps), closed = p.coins.filter((c) => c.realised != null);
   const byRealised = [...closed].sort((a, b) => (BigInt(b.realised) > BigInt(a.realised) ? 1 : BigInt(b.realised) < BigInt(a.realised) ? -1 : 0));
   const top = [...p.coins].sort((a, b) => b.buys + b.sells - (a.buys + a.sells)).slice(0, 5)

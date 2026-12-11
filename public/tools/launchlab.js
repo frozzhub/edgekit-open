@@ -120,7 +120,7 @@
                   <div class="field"><label for="llTfee">Transfer fee (up to 5%)</label><div class="ln-unit"><input class="input num" id="llTfee" inputmode="decimal" placeholder="0" autocomplete="off"><span>%</span></div></div>
                   <div class="field"><label for="llTmax">Fee cap per transfer</label><div class="ln-unit"><input class="input num" id="llTmax" inputmode="decimal" placeholder="1,000,000" autocomplete="off"><span>tokens</span></div></div>
                 </div>
-                <div class="note" id="llT22Note"></div>
+                <div class="note" id="llT22Note" hidden></div>
                 <h3 class="ln-h">Dev buy</h3>
                 <div class="field"><label for="llSlip">Slippage</label><div class="ln-unit"><input class="input num" id="llSlip" inputmode="decimal" value="1" autocomplete="off"><span>%</span></div>
                   <div class="note">The dev buy runs in the launch transaction, so nobody can buy before it. Slippage only guards against our maths being off.</div></div>
@@ -159,9 +159,9 @@
           paintPlatforms(); paintPairs(); pairChanged();
         } catch (e) {
           if (!B.alive(root)) return;
-          $("#llPlat", root).innerHTML = "";
-          $("#llPlatNote", root).innerHTML = `Couldn't read LaunchLab's settings (${why(e.message)}). <button type="button" class="btn btn-ghost btn-sm" id="llRetry">${icon("refresh-cw")}Try again</button>`;
-          $("#llRetry", root).onclick = loadOptions;
+          $("#llPlat", root).innerHTML = ""; pairsEl.innerHTML = "";
+          $("#llPlatNote", root).innerHTML = `Couldn't read LaunchLab's settings. ${esc(e.message)} <button type="button" class="btn btn-ghost btn-sm" id="llRetry">${icon("refresh-cw")}Try again</button>`;
+          $("#llRetry", root).onclick = () => { $("#llPlatNote", root).textContent = ""; $("#llPlat", root).innerHTML = '<button type="button" disabled>Loading…</button>'; pairsEl.innerHTML = '<div class="skel ln-skel"></div>'.repeat(2); loadOptions(); };
         }
       }
       function paintPlatforms() {
@@ -184,6 +184,7 @@
       // Pair with: SOL, USD1, or a pasted token LaunchLab has a curve for
       const pairsEl = $("#llPairs", root), pairQ = $("#llPairQ", root), pairNote = $("#llPairNote", root);
       function paintPairs() {
+        if (!s.opts) return;
         const list = [...s.opts.quotes, ...(s.found && !s.opts.quotes.some((q) => q.mint === s.found.mint) ? [s.found] : [])];
         pairsEl.innerHTML = list.map((r) => `<button type="button" role="option" aria-selected="${r.mint === s.pair.mint}" class="chip ln-q ${r.mint === s.pair.mint ? "on" : ""}" data-m="${esc(r.mint)}" title="${esc(r.name || r.symbol)}">${r.icon ? B.avatar(r) : ""}<b>${esc(r.symbol)}</b>${r.listed ? "" : `<span class="dim mono">${esc(fmt.short(r.mint))}</span>`}</button>`).join("");
       }
@@ -215,6 +216,7 @@
         $("#llRaiseUnit", root).textContent = unit; $("#llUnit", root).textContent = unit;
         for (const id of ["#llRaise", "#llBuy"]) $(id, root).parentElement.style.setProperty("--pad", `calc(${Math.min(unit.length, 12)}ch + 26px)`);
         $("#llRaise", root).value = p.defaultRaise ? fmt.units(toUi(p.defaultRaise, p).toString(), p.decimals, p.decimals).replace(/,/g, "") : "";
+        if (!p.defaultRaise) $("#llAdv", root).open = true; // no default raise for this pair: show the field it must fill
         $("#llRaiseMin", root).textContent = `min ${amt(c.minFundRaisingB, p)} ${unit}`;
         const pc = (r) => `${Number(r) / 10_000}%`;
         $("#llLimits", root).textContent = `Limits for ${unit} pairs: at least ${pc(c.minSellRateA)} sold on the curve, at most ${pc(c.maxLockRate)} locked, at least ${pc(c.minMigrateRateA)} left for the pool, and a supply of at least ${fmt.num(Number(c.minSupplyA))} tokens.`;
@@ -224,13 +226,13 @@
       // Advanced controls
       $("#llFeeOn", root).onclick = (e) => { const b = e.target.closest("[data-v]"); if (!b) return; s.feeOn = +b.dataset.v; root.querySelectorAll("#llFeeOn button").forEach((x) => x.classList.toggle("on", x === b)); };
       $("#llLock", root).oninput = () => { $("#llLockBox", root).hidden = !(Number($("#llLock", root).value) > 0); quote(); };
-      $("#llT22", root).onchange = (e) => { $("#llT22Box", root).hidden = !e.target.checked; quote(); };
+      $("#llT22", root).onchange = (e) => { $("#llT22Box", root).hidden = $("#llT22Note", root).hidden = !e.target.checked; quote(); };
       for (const id of ["#llSupply", "#llSell", "#llRaise", "#llTfee", "#llSlip"]) $(id, root).addEventListener("input", () => quote());
 
       // Dev buy amount, balance and quote
       const toRawPair = (t) => { const lib = window.LaunchLib; if (!lib || !s.pair) return null; const ui = lib.toUnits(t, s.pair.decimals); if (ui == null || ui === "0") return ui; const r = fromUi(ui, s.pair); return r > 0n ? r.toString() : null; };
       function paintChips() {
-        const opts = isSol() ? ["0", "0.1", "0.5", "1"] : ["0", ...(s.bal && s.bal !== "0" ? ["max"] : [])];
+        const opts = !s.pair ? [] : isSol() ? ["0", "0.1", "0.5", "1"] : ["0", ...(s.bal && s.bal !== "0" ? ["max"] : [])];
         $("#llChips", root).innerHTML = opts.map((v) => `<button type="button" class="chip ${(buy.value.trim() || "0") === v ? "on" : ""}" data-v="${v}">${v === "max" ? "Max" : `${v} ${esc(s.pair?.symbol || "")}`}</button>`).join("");
       }
       $("#llChips", root).onclick = (e) => {

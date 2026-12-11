@@ -7,7 +7,7 @@
   const EXPECT = 22_000; // typical page length in characters, for the progress bar
   if (!document.getElementById("st-css")) document.head.insertAdjacentHTML("beforeend", `<style id="st-css">
     .st-grid{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:16px;align-items:start}
-    @media (max-width:1000px){.st-grid{grid-template-columns:minmax(0,1fr)}.st-grid>#main{order:-1}.st-none{display:none}}
+    @media (max-width:1000px){.st-grid{grid-template-columns:minmax(0,1fr)}.st-grid>#stMain{order:-1}.st-none{display:none}}
     .st-frame{position:relative;border-radius:10px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--line);background:var(--g1);aspect-ratio:4/5;max-height:78vh;width:100%}
     .st-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
     .st-frame .empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px}
@@ -53,8 +53,8 @@
     async render(root, id) {
       const list = mine();
       root.innerHTML = `<h1 class="page-h">Website</h1><p class="page-sub">Describe the site. An AI model builds it in about a minute, you change it with more prompts, then put it live on edgekit with one click.</p>
-        <div class="st-grid"><div class="st-stack" id="side"></div><div id="main"></div></div>`;
-      const side = $("#side", root), main = $("#main", root);
+        <div class="st-grid"><div class="st-stack" id="stSide"></div><div id="stMain"></div></div>`;
+      const side = $("#stSide", root), main = $("#stMain", root);
       const st = { id: id && keyOf(id) ? id : null, site: null, versions: [], view: "desk", building: false };
 
       const frame = (msg) => `<div class="st-view"><div class="chips grow" id="vw"><button class="chip ${st.view === "desk" ? "on" : ""}" data-v="desk">Desktop</button><button class="chip ${st.view === "phone" ? "on" : ""}" data-v="phone">Phone</button></div>${st.site?.previewUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(st.site.previewUrl)}" target="_blank" rel="noopener">${icon("external-link")}Open</a>` : ""}</div>
@@ -131,6 +131,7 @@
         if (st.building) return;
         st.building = true;
         side.querySelectorAll("button,textarea,input").forEach((x) => (x.disabled = true));
+        main.classList.remove("st-none"); // phones hide the empty preview; the progress must show
         main.innerHTML = `<div class="card"><h3 style="margin:0">${b.mode === "edit" ? "Changing your site" : "Building your site"}</h3><div class="st-bar"><i id="bar"></i></div><div class="note" id="prog">Starting the model…</div><p class="note" style="margin-top:10px">This takes about a minute. You can leave this page: the build finishes and saves either way.</p></div>`;
         let failed = null;
         try {

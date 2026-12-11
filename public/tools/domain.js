@@ -17,15 +17,28 @@
       root.innerHTML = `<div class="tool-narrow"><h1 class="page-h">Domain check</h1><p class="page-sub">How old a website is, how long it has been live, and any phishing signs on it. Check a link before you connect a wallet.</p>
         <div class="card"><div class="input-row"><input class="input" id="q" placeholder="example.com or a full link" autocomplete="off" spellcheck="false" inputmode="url" aria-label="Website or link" value="${esc(arg ? decodeURIComponent(arg) : "")}"><button class="btn" id="go">${icon("shield-check")}Check site</button></div></div><div id="res" style="margin-top:14px"></div></div>`;
       const q = $("#q", root), res = $("#res", root);
-      const go = () => { const v = q.value.trim(); if (!v) { q.focus(); return; } const h = encodeURIComponent(v.replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0].toLowerCase()); if (location.hash !== `#/domain/${h}`) location.hash = `#/domain/${h}`; else run(decodeURIComponent(h)); };
+      const warn = (m) => { res.innerHTML = `<div class="notice warn">${icon("circle-alert")}<div>${esc(m)}</div></div>`; q.focus(); };
+      const go = () => {
+        const v = q.value.trim(); if (!v) { q.focus(); return; }
+        const host = v.replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0].toLowerCase();
+        if (!/^[^\s.]+(\.[^\s.]+)+\.?$/.test(host)) return warn("Enter a website address, like jup.ag or https://jup.ag/swap.");
+        const h = encodeURIComponent(host); if (location.hash !== `#/domain/${h}`) location.hash = `#/domain/${h}`; else run(host);
+      };
       $("#go", root).onclick = go;
       q.onkeydown = (e) => { if (e.key === "Enter") go(); };
-      const run = async (d) => {
+      let seq = 0;
+      const run = (d) => B.busy($("#go", root), async (step) => {
+        step("Checking…");
+        const mine = ++seq;
         res.innerHTML = `<div class="card">${skeleton(6)}<p class="note" style="margin-top:8px">Reading the registry, the archive and the site. This can take up to 30 seconds.</p></div>`;
         let r;
         try { r = await api(`/api/domain?d=${encodeURIComponent(d)}`); }
-        catch (e) { if (alive(root)) { res.innerHTML = `<div class="notice err">${icon("circle-alert")}<div>${esc(e.message)} <button class="btn btn-ghost btn-sm" data-retry>Try again</button></div></div>`; $("[data-retry]", res).onclick = () => run(d); } return; }
-        if (!alive(root)) return;
+        catch (e) {
+          if (!alive(root) || mine !== seq) return;
+          if (e.status === 400) return warn(e.message); // bad input: retrying gives the same answer
+          res.innerHTML = `<div class="notice err">${icon("circle-alert")}<div>${esc(e.message)} <button class="btn btn-ghost btn-sm" data-retry>Try again</button></div></div>`; $("[data-retry]", res).onclick = () => run(d); return;
+        }
+        if (!alive(root) || mine !== seq) return;
         const [cls, ic, word, why] = VERDICT[r.verdict];
         const order = { red: 0, yellow: 1, info: 2 };
         const flags = [...r.flags].sort((a, b) => order[a.level] - order[b.level]);
@@ -47,7 +60,7 @@
           </div>` : ""}
           <details class="ut-more"><summary>${icon("chevron-right")}What we checked</summary><p class="note">Checked ${esc(new Date(r.checkedAt).toLocaleTimeString())}: the domain registry (RDAP), the Internet Archive, DNS, Phantom's blocklist, ScamSniffer's database and the site's own page and code. A scan, not a guarantee: a site can turn bad after we look.</p></details>
         </div>`;
-      };
+      });
       if (arg) run(decodeURIComponent(arg)); else q.focus();
     },
   });

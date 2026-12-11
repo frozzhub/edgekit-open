@@ -82,7 +82,7 @@
       if (!document.getElementById("bk-css")) { const s = document.createElement("style"); s.id = "bk-css"; s.textContent = CSS; document.head.append(s); }
       root.innerHTML = `<h1 class="page-h">Basket</h1><p class="page-sub">Loading…</p>${B.skeleton(4)}`;
       lib().then((L) => B.alive(root) && mount(root, arg, L))
-        .catch((e) => { if (B.alive(root)) root.innerHTML = `<div class="notice">${icon("circle-alert")}<div>${esc(e.message)}</div></div>`; });
+        .catch((e) => { if (B.alive(root)) root.innerHTML = `<div class="notice err">${icon("circle-alert")}<div>${esc(e.message)}</div></div>`; });
     },
   });
 
@@ -197,7 +197,9 @@
       } else $r("#bkRemain").textContent = "";
     }
     function paintActions(p) {
-      const fe = fundsError(p), msg = p.error || fe;
+      const fe = fundsError(p), rem = $r("#bkRemain");
+      // A share problem is already said under the coin list; don't say it twice.
+      const msg = (st.mode === "custom" && rem.textContent && !rem.classList.contains("bk-ok") ? "" : p.error) || fe;
       // Under two coins the strip's empty slots already say what to do.
       $r("#bkMsg").innerHTML = !msg || (!fe && st.coins.length < L.MIN_COINS) ? "" : fe ? `<div class="notice err">${icon("circle-alert")}<div>${esc(fe)}</div></div>` : `<div class="note">${esc(msg)}</div>`;
       $r("#bkFee").innerHTML = B.cfg.feeOn && B.cfg.feeBps ? `<div class="kv bk-fee"><span>Our fee</span><span class="num">${B.cfg.feeBps / 100}% of each buy, taken in the swap</span></div>` : "";

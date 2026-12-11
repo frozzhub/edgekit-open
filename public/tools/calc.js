@@ -48,8 +48,9 @@
   const money = (x, unit) => (!isFinite(x) ? "–" : (x < 0 ? "-" : "") + (unit === "USD" ? "$" + n(Math.abs(x), 2) : n(Math.abs(x), 4) + " SOL"));
   const hint = (t) => `<div class="empty">${esc(t)}</div>`;
   const warn = (t) => `<div class="notice warn">${icon("circle-alert")}<div>${esc(t)}</div></div>`;
-  let solUsd = null;
-  const solPrice = async () => solUsd ?? (solUsd = await api("/api/sol-price").then((r) => r.usd).catch(() => null));
+  // One request shared by every caller; a failed one is dropped so the next call tries again.
+  let solP = null;
+  const solPrice = () => (solP ||= api("/api/sol-price").then((r) => r.usd).catch(() => (solP = null)));
 
   // ---------- Position / profit ----------
   B.tool({
@@ -70,8 +71,13 @@
         $("label[for=en]", el).textContent = `Entry ${w}`; $("label[for=ex]", el).textContent = `Exit or target ${w}`; $("label[for=sz]", el).textContent = `Size (${unit})`;
         // Folded, so the summary carries the values the answer uses.
         $("#fees summary", el).textContent = `Fee ${val(el, "fe").trim() || "0"}% and slippage ${val(el, "sl").trim() || "0"}% per side`;
-        const r = C.position({ entry: C.num(val(el, "en")), exit: C.num(val(el, "ex")), size: C.num(val(el, "sz")), fee: C.num(val(el, "fe")) ?? 0, slip: C.num(val(el, "sl")) ?? 0 });
-        $("#out", el).innerHTML = !r ? hint(`Enter an entry ${w}, an exit ${w} and a size to see your profit.`) : `
+        const [en, ex, sz, fe, sl] = ["en", "ex", "sz", "fe", "sl"].map((id) => C.num(val(el, id)));
+        // A typed value that isn't a number gets named, instead of being read as blank (or as 0 for the exit).
+        const typo = [["en", "entry"], ["ex", "exit"], ["sz", "size"], ["fe", "fee"], ["sl", "slippage"]].find(([id]) => val(el, id).trim() && C.num(val(el, id)) == null);
+        const r = ex == null ? null : C.position({ entry: en, exit: ex, size: sz, fee: fe ?? 0, slip: sl ?? 0 });
+        $("#out", el).innerHTML = typo ? warn(`The ${typo[1]} isn't a number. Use digits, like 100k, 1.5m or 0.25.`)
+          : !r && (fe ?? 0) + (sl ?? 0) >= 100 ? warn("Fee and slippage together must be under 100%.")
+          : !r ? hint(`Enter an entry ${w}, an exit ${w} and a size to see your profit.`) : `
           ${head(r.pnl < 0 ? "Loss" : "Profit", (r.pnl > 0 ? "+" : "") + money(r.pnl, unit), r.pnl > 0 ? "up" : r.pnl < 0 ? "down" : "", `${fmt.pct(r.pct)} · ${n(r.multiple, 2)}x`)}
           ${kv("Value at exit", money(r.value, unit))}${kv(`Break-even ${w}`, basis === "price" ? sig(r.breakEven) : fmt.num(r.breakEven, 2))}`;
       };
@@ -120,12 +126,12 @@
         <a class="btn btn-ghost btn-wide" href="#/create" style="margin-top:14px">${icon("rocket")}Launch a coin</a></div>`;
       const calc = async () => {
         const raw = C.toRaw(val(el, "db"), 9), out = $("#out", el);
-        if (raw == null) { out.innerHTML = val(el, "db").trim() ? warn("Enter the dev buy in SOL, up to 9 decimals.") : hint("Enter a dev buy to see the tokens you get."); return; }
+        if (!raw) { out.innerHTML = val(el, "db").trim() && raw == null ? warn("Enter the dev buy in SOL, up to 9 decimals.") : hint("Enter a dev buy above 0 to see the tokens you get."); return; }
         const r = C.launch(raw), usd = await solPrice();
         if (!alive(root) || C.toRaw(val(el, "db"), 9) !== raw) return;
         const sol = (l) => `${fmt.sol(l, 4)} SOL${usd ? ` <span class="muted">(${fmt.usd((Number(l) / 1e9) * usd)})</span>` : ""}`;
         out.innerHTML = `${head("Tokens you get", fmt.units(r.tokens, C.PUMP.decimals, 2), "", `${(r.shareBp / 100).toFixed(2)}% of supply`)}
-          ${kv("You spend at most", fmt.sol(r.cap, 9) + " SOL")}${kv("Trading fee, about", fmt.sol(r.fee, 6) + " SOL")}
+          ${kv(r.full ? "Buying the whole curve costs" : "You spend at most", fmt.sol(r.spend, 9) + " SOL")}${kv("Trading fee, about", fmt.sol(r.fee, 6) + " SOL")}
           ${kv("Market cap at start", sol(r.startMcapLamports))}${kv("After your buy", sol(r.mcapLamports))}
           ${r.full ? warn("That buys every token on the curve. The coin would graduate at once; the most the curve sells is 79.31% of supply.") : ""}`;
       };
@@ -179,7 +185,7 @@
         const lq = C.num(val(el, "lq")), r = C.impact({ pool: lq / 2, trade: C.num(val(el, "tr")), tol: Number(tol) });
         $("#out", el).innerHTML = !r ? hint("Enter the pool's liquidity and your trade size.") : `${head("Price impact", n(r.impact, 2) + "%", r.impact > 5 ? "down" : r.impact > Number(tol) ? "cl-amber" : "", `You get about $${n(r.got, 2)} worth`)}
           ${kv("Lost to impact", "$" + n(r.lost, 2))}${kv(`Least you accept at ${tol}%`, "$" + n(r.min, 2))}
-          ${r.impact > Number(tol) ? warn("Your own impact is bigger than your tolerance. Most apps quote impact in, but if the price moves at all the swap may fail. Trade smaller or in parts.") : ""}`;
+          ${r.impact > Number(tol) ? warn(`Your trade alone moves the price more than your ${tol}% tolerance. You lose about ${n(r.impact, 2)}% to it; trade smaller or in parts to lose less.`) : ""}`;
       };
       wireSegs(el, (k, v) => { tol = v; calc(); });
       el.oninput = calc; calc();
@@ -239,7 +245,11 @@
       linked(el, () => dec, "a", "b");
       const redo = () => $("#a", el).dispatchEvent(new Event("input"));
       wireSegs(el, (k, v) => { dec = +v; $("#dc", el).value = ""; redo(); });
-      $("#dc", el).oninput = (e) => { const t = e.target.value.trim(); if (/^\d+$/.test(t) && +t <= 18) { dec = +t; el.querySelectorAll("[data-seg] button").forEach((b) => b.classList.toggle("on", b.dataset.v === t)); redo(); } };
+      $("#dc", el).oninput = (e) => {
+        const t = e.target.value.trim();
+        if (/^\d+$/.test(t) && +t <= 18) { dec = +t; el.querySelectorAll("[data-seg] button").forEach((b) => b.classList.toggle("on", b.dataset.v === t)); redo(); }
+        else if (t) { $("#b", el).value = ""; $("#msg", el).innerHTML = warn("Decimals must be a whole number from 0 to 18."); }
+      };
     },
   });
 
@@ -276,9 +286,10 @@
         const t = val(el, "in"), out = $("#out", el);
         if (!t.trim()) { out.innerHTML = hint("The same bytes in every format appear here."); return; }
         const r = C.parseBytes(t, from);
+        if (!r.error && !r.bytes.length) { out.innerHTML = warn("That's 0 bytes. Paste something to convert."); return; }
         if (r.error) { out.innerHTML = r.secret ? `${warn(r.error)}<a class="btn btn-ghost btn-sm" href="#/wallets" style="margin-top:10px">${icon("key-round")}Open Wallet maker</a>` : warn(r.error); return; }
         const f = C.allFormats(r.bytes);
-        out.innerHTML = `<p class="note" style="margin:0 0 4px">${r.bytes.length} bytes${r.bytes.length === 32 ? ", the size of a Solana address" : ""}.</p>` +
+        out.innerHTML = `<p class="note" style="margin:0 0 4px">${r.bytes.length} byte${r.bytes.length === 1 ? "" : "s"}${r.bytes.length === 32 ? ", the size of a Solana address" : ""}.</p>` +
           [["base58", "Base58"], ["hex", "Hex"], ["base64", "Base64"], ["array", "Byte array"]].map(([k, l]) => `<div class="cl-fmt"><div class="cl-fmt-h"><span>${l}</span>${copyBtn(f[k], "Copy")}</div><p class="cl-val">${esc(f[k])}</p></div>`).join("");
       };
       wireSegs(el, (k, v) => { from = v; calc(); });
@@ -297,7 +308,9 @@
         const t = val(el, "in"), out = $("#out", el);
         if (!t.trim()) { out.innerHTML = hint("The checked JSON appears here."); return; }
         const r = C.json(t, +mode);
-        out.innerHTML = r.error ? warn(`Not valid JSON${r.line ? ` at line ${r.line}, column ${r.col}` : ""}: ${r.error}`) : `<div class="cl-fmt-h"><span class="tag ok">${icon("check")}Valid JSON</span>${copyBtn(r.out, "Copy")}</div><pre class="cl-val cl-pre">${esc(r.out)}</pre>`;
+        // JSON.parse turns integers past 2^53 (u64 lamports, raw amounts) into rounded floats.
+        const big = !r.error && (t.replace(/"(?:[^"\\]|\\.)*"/g, '""').match(/-?\d{16,}(?![.\deE])/g) || []).some((x) => BigInt(x) !== BigInt(Number(x)));
+        out.innerHTML = r.error ? warn(`Not valid JSON${r.line ? ` at line ${r.line}, column ${r.col}` : ""}: ${r.error}`) : `<div class="cl-fmt-h"><span class="tag ok">${icon("check")}Valid JSON</span>${copyBtn(r.out, "Copy")}</div><pre class="cl-val cl-pre">${esc(r.out)}</pre>${big ? warn("Some numbers are too big for JSON in a browser and lost their last digits above. Keep big amounts as strings.") : ""}`;
       };
       wireSegs(el, (k, v) => { mode = v; calc(); });
       el.oninput = calc; calc();

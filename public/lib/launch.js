@@ -66,7 +66,8 @@
     if (t === "" || /^0*\.?0*$/.test(t)) return "0";
     if (!/^\d*\.?\d*$/.test(t)) return null;
     const [w, f = ""] = t.split(".");
-    return (BigInt(w || "0") * 10n ** BigInt(decimals) + BigInt((f + "0".repeat(decimals)).slice(0, decimals) || "0")).toString();
+    const raw = BigInt(w || "0") * 10n ** BigInt(decimals) + BigInt((f + "0".repeat(decimals)).slice(0, decimals) || "0");
+    return raw === 0n ? null : raw.toString(); // smaller than the token's smallest unit: not a number this token can hold
   }
   // The pair chips to show: a search looks across every pair (exact ticker first, then prefix), otherwise the
   // tab's group (stocks or the rest). The selected pair always stays visible.

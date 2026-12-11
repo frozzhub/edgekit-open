@@ -68,7 +68,7 @@
         <div class="coin-head">${avatar(c)}<div><h1 title="${esc(c.name || "")}">${esc(c.name)} <span class="muted dc-sym">${esc(c.symbol || "")}</span></h1>${copyBtn(mint)}</div></div>
         ${stats ? `<div class="stats">${stats}</div>` : ""}
         ${desc ? `<p class="muted dc-desc">${esc(desc.slice(0, 400))}${desc.length > 400 ? "…" : ""}</p>` : ""}
-        <div class="links"><a class="btn btn-ghost btn-sm" href="#/check/${mint}">${icon("shield-check")}Check token</a><a class="btn btn-ghost btn-sm" href="#/basket/${mint}">${icon("shopping-basket")}Add to basket</a><a class="btn btn-ghost btn-sm" href="#/otc/${mint}">${icon("lock")}OTC offers</a></div>
+        <div class="links"><a class="btn btn-ghost btn-sm" href="#/check/${mint}">${icon("shield-check")}Check token</a><a class="btn btn-ghost btn-sm" href="#/basket/${mint}">${icon("shopping-basket")}Add to basket</a>${B.cfg.otc === false ? "" : `<a class="btn btn-ghost btn-sm" href="#/otc/${mint}">${icon("lock")}OTC offers</a>`}</div>
         <div class="dc-ext">${c.pump ? ext(`https://pump.fun/coin/${mint}`, "pump.fun") : ""}${ext(`https://dexscreener.com/solana/${mint}`, "Dexscreener")}${ext(c.twitter, "X")}${ext(c.website, "Website")}${ext(c.telegram, "Telegram")}</div>`;
     },
   });

@@ -11,8 +11,8 @@
   const fmt = {
     usd: (n) => (n == null || !isFinite(n) ? "–" : "$" + compact(n)),
     // $0.0₅123 style for tiny prices (z = zeros after the point).
-    price: (n) => { if (n == null || !isFinite(n) || n <= 0) return "–"; if (n >= 1) return "$" + n.toFixed(2); const z = -Math.floor(Math.log10(n)) - 1; return z >= 4 ? "$0.0" + String(z).split("").map((d) => "₀₁₂₃₄₅₆₇₈₉"[d]).join("") + String(Math.floor(n * 10 ** (z + 3))) : "$" + n.toPrecision(3); },
-    pct: (n) => (n == null || !isFinite(n) ? "" : `<span class="num ${n >= 0 ? "up" : "down"}">${n >= 0 ? "+" : ""}${Math.abs(n) >= 100 ? Math.round(n) : n.toFixed(1)}%</span>`),
+    price: (n) => { if (n == null || !isFinite(n) || n <= 0) return "–"; if (n >= 1) return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const z = -Math.floor(Math.log10(n)) - 1; return z >= 4 ? "$0.0" + String(z).split("").map((d) => "₀₁₂₃₄₅₆₇₈₉"[d]).join("") + String(Math.floor(n * 10 ** (z + 3))) : "$" + n.toPrecision(3); },
+    pct: (n) => (n == null || !isFinite(n) ? "" : Math.abs(n) < 0.05 ? `<span class="num muted">0%</span>` : `<span class="num ${n >= 0 ? "up" : "down"}">${n >= 0 ? "+" : ""}${Math.abs(n) >= 100 ? Math.round(n) : n.toFixed(1)}%</span>`),
     num: compact,
     // lamports (string|bigint|number) → "1.2345" SOL text; never rounds up.
     sol: (lamports, dp = 4) => units(lamports, 9, dp),
@@ -86,16 +86,16 @@
     $("#toasts").append(el);
     setTimeout(() => el.remove(), kind === "err" ? 7000 : 4500);
   }
-  function confirmDialog({ title, body, ok = "Confirm", cancel = "Cancel", typed = null, danger = false }) {
+  function confirmDialog({ title, body, ok = "Confirm", cancel = "Cancel", typed = null, danger = false, quiet = false }) {
     return new Promise((resolve) => {
       const d = $("#dialog");
-      d.innerHTML = `<div class="dialog-box" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><p>${body}</p>${typed ? `<div class="field"><label>Type <b>${esc(typed)}</b> to confirm</label><input class="input" id="dlgType" autocomplete="off"></div>` : ""}<div class="dialog-actions"><button class="btn btn-ghost" data-x>${esc(cancel)}</button><button class="btn${danger ? " btn-danger" : ""}" data-ok ${typed ? "disabled" : ""}>${esc(ok)}</button></div></div>`;
+      d.innerHTML = `<div class="dialog-box" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><p>${body}</p>${typed ? `<div class="field"><label>Type <b>${esc(typed)}</b> to confirm</label><input class="input" id="dlgType" autocomplete="off"></div>` : ""}<div class="dialog-actions">${cancel ? `<button class="btn btn-ghost" data-x>${esc(cancel)}</button>` : ""}<button class="btn${danger ? " btn-danger" : ""}${quiet ? " btn-ghost" : ""}" data-ok ${typed ? "disabled" : ""}>${esc(ok)}</button></div></div>`;
       d.hidden = false;
       const okBtn = $("[data-ok]", d), done = (v) => { d.hidden = true; d.innerHTML = ""; document.removeEventListener("keydown", onKey); resolve(v); };
       const onKey = (e) => { if (e.key === "Escape") done(false); };
       document.addEventListener("keydown", onKey);
       if (typed) $("#dlgType", d).addEventListener("input", (e) => (okBtn.disabled = e.target.value.trim() !== typed));
-      okBtn.onclick = () => done(true); $("[data-x]", d).onclick = () => done(false);
+      okBtn.onclick = () => done(true); const x = $("[data-x]", d); if (x) x.onclick = () => done(false);
       d.onclick = (e) => { if (e.target === d) done(false); };
       (typed ? $("#dlgType", d) : okBtn).focus();
     });
@@ -179,7 +179,7 @@
   // Some icon hosts refuse cross-site loads; fall back once to our same-origin copy, then hide.
   const avatar = (c, cls = "") => c?.icon ? `<img class="av ${cls}" src="${esc(c.icon)}" alt="" loading="lazy" onerror="if(!this.dataset.p&&/^https:/.test(this.src)){this.dataset.p=1;this.src='/api/img?url='+encodeURIComponent(this.src)}else this.style.visibility='hidden'">` : `<span class="av ${cls}"></span>`;
   function coinRow(c, { right = "mcap", action = "" } = {}) {
-    const r = right === "mcap" ? `<span class="num">${fmt.usd(c.mcap)}</span>${fmt.pct(c.change1h ?? c.change24h)}` : right;
+    const r = right === "mcap" ? `${c.mcap > 0 ? `<span class="num">${fmt.usd(c.mcap)}</span>` : ""}${fmt.pct(c.change1h ?? c.change24h)}` : right;
     return `<div class="row" data-mint="${esc(c.mint)}">${avatar(c)}<div class="row-main"><div class="row-name">${esc(c.name || c.symbol)}</div><div class="row-sub">${esc(c.symbol || "")}${c.created ? ` · ${fmt.ago(c.created)}` : ""}${c.graduated === false ? " · on the curve" : ""}</div></div><div class="row-r">${r}</div>${action}</div>`;
   }
   // 24h volume with the 24h move under it: the row's headline for volume lists.
@@ -192,7 +192,12 @@
   });
 
   let cfg = { blocked: false, feeOn: false, feeBps: 0 };
-  const config = api("/api/config").then((c) => (cfg = c)).catch(() => cfg);
+  // A tool whose server side isn't set up here (no key) leaves the menu, home and search instead of dead-ending.
+  const config = api("/api/config").then((c) => {
+    cfg = c;
+    if (c.otc === false && tools.get("otc")) { tools.get("otc").hidden = true; renderNav(); if (route().id === "home") render(); }
+    return c;
+  }).catch(() => cfg);
   const blockedNotice = () => `<div class="notice">${icon("globe")}<div>Trading, launching and the wallet tools aren't available in your region. You can still browse coins.</div></div>`;
 
   // Wallet button + guard for tools that need one.
@@ -201,7 +206,15 @@
     b.innerHTML = a ? `<span class="mono">${fmt.short(a)}</span>` : "Connect wallet";
     b.classList.toggle("btn-ghost", true);
   }
-  async function connect() { try { await window.wallet.connect(); toast("Wallet connected.", "ok"); } catch (e) { fail(e); } }
+  async function connect() {
+    // Phone browsers have no wallet extensions: offer to reopen this page inside a wallet app's own browser.
+    if (!window.wallet.state().available.length && !window.solana && matchMedia("(pointer:coarse)").matches) {
+      const u = encodeURIComponent(location.href), ref = encodeURIComponent(location.origin);
+      await confirmDialog({ title: "Open in your wallet app", body: `Phone browsers can't reach a wallet. Open edgekit inside your wallet app instead.</p><p class="dlg-links"><a class="btn" href="https://phantom.app/ul/browse/${u}?ref=${ref}">Open in Phantom</a><a class="btn btn-ghost" href="https://solflare.com/ul/v1/browse/${u}?ref=${ref}">Open in Solflare</a>`, ok: "Close", cancel: null, quiet: true });
+      return;
+    }
+    try { await window.wallet.connect(); toast("Wallet connected.", "ok"); } catch (e) { fail(e); }
+  }
   $("#walletBtn").onclick = async () => {
     if (!window.wallet.address) return connect();
     if (await confirmDialog({ title: "Disconnect wallet?", body: `Connected: <span class="mono">${esc(fmt.short(window.wallet.address))}</span>`, ok: "Disconnect" })) window.wallet.disconnect();

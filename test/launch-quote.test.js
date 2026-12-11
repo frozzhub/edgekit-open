@@ -188,7 +188,7 @@ test("lib.toUnits: quote decimals, truncates, never rounds up; matches the SOL p
   assert.equal(lib.toUnits("1,000.5", 6), "1000500000");
   assert.equal(lib.toUnits("0.5", 9), "500000000");
   for (const v of ["", " ", "0", "0.0", "."]) assert.equal(lib.toUnits(v, 6), "0", JSON.stringify(v));
-  for (const v of ["-1", "1e3", "abc", "1.2.3"]) assert.equal(lib.toUnits(v, 6), null, v);
+  for (const v of ["-1", "1e3", "abc", "1.2.3", "0.0000001"]) assert.equal(lib.toUnits(v, 6), null, v);
 });
 
 test("lib.filterQuotes: tabs, search across all, exact ticker first, selected stays visible", () => {
